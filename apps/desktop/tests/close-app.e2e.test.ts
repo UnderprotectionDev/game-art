@@ -11,6 +11,11 @@ const discard = (root: string) => {
   rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 };
 
+/** A killed process keeps its PID until the system has reaped it. */
+const expectStopped = async (pid: number) => {
+  await expect.poll(() => running(pid)).toBe(false);
+};
+
 const timedOut = "Electron did not exit within 10 seconds.";
 
 test("a normal close reports nothing", async () => {
@@ -30,7 +35,7 @@ test("a blocked quit is reported once and its process tree is stopped", async ()
   expect(await stopApp(app)).toEqual([
     `Could not close Electron: Error: ${timedOut} The application did not finish quitting.`,
   ]);
-  expect(running(main)).toBe(false);
+  await expectStopped(main);
   discard(root);
 });
 
@@ -49,6 +54,6 @@ test("a process that hangs after quitting is still reported", async () => {
   expect(failures[0]).toMatch(
     /The application finished quitting after \d+ ms, but its process was still ending\.$/u
   );
-  expect(running(main)).toBe(false);
+  await expectStopped(main);
   discard(root);
 });

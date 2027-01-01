@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
+import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
@@ -124,7 +125,7 @@ console.log("codex-cli 0.174.0");
       await expect(
         contender
           .getByRole("region", { name: "Project folder" })
-          .getByText(folder, { exact: true })
+          .getByText(formatPath(folder, Infinity), { exact: true })
       ).toBeVisible();
       await expect(
         contender.getByRole("button", { name: "Choose another folder" })

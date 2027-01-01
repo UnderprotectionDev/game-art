@@ -24,6 +24,9 @@ const expected = new Set([
   "/package.json", "/out", "/out/main", "/out/main/chunks", "/out/main/index.mjs",
   "/out/main/worker.mjs", "/out/preload", "/out/preload/index.cjs",
   "/out/renderer", "/out/renderer/assets", "/out/renderer/index.html",
+  "/out/renderer/licenses", "/out/renderer/licenses/mitr-OFL.txt",
+  "/out/renderer/licenses/atkinsonhyperlegiblemono-OFL.txt",
+  "/out/renderer/licenses/opensans-OFL.txt",
 ]);
 for (const entry of entries) {
   if (expected.delete(entry)) continue;

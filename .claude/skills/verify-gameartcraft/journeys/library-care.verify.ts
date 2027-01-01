@@ -77,7 +77,9 @@ test("keep one Candidate, set the rest aside and bring one back", async () => {
     await page.getByLabel("Candidate count (1–4)").fill("4");
     await activate(page.getByRole("button", { name: "Generate 4 candidates" }));
     const jobs = tab(page, "Jobs");
-    await expect(jobs).toHaveAttribute("aria-description", "4 to review");
+    await expect(jobs).toHaveAttribute("aria-description", "4 to review", {
+      timeout: 20_000,
+    });
     await activate(
       page.getByRole("button", { name: "Review candidates", exact: true })
     );

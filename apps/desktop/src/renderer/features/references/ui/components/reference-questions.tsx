@@ -249,7 +249,7 @@ function unconfirmedNote(
 ) {
   const look = `so look at the ${lookAt[purpose]} yourself.`;
   if (references.kept.some((item) => item.resultId === resultId)) {
-    return `The ${purpose} image stayed on this Mac, ${look}`;
+    return `The ${purpose} image stayed on this device, ${look}`;
   }
   return !generation ||
     referenceEvidence(generation, { purpose, resultId }, sha256).confirmed

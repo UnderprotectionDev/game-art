@@ -112,7 +112,7 @@
 /* On a phone the story lies under the board. */
 @media (max-width: 600px) {
   .plan {
-    --board: 1.5px;
+    --board: min(1.5px, (100vw - 2 * var(--edge)) / 232);
     height: auto;
     padding-top: calc(206 * var(--board));
     margin-inline: auto;

@@ -1,15 +1,17 @@
 # Library and Generation History
 
-Spec folder `docs/specs/mvp-01-single-image-production/17-library/` · Journey `journeys/library.verify.ts`, `journeys/library-care.verify.ts`
+Spec folder `docs/specs/mvp-01-single-image-production/17-library/` · Journeys `journeys/library.verify.ts`, `journeys/library-care.verify.ts`, [damaged records and search scopes](../journeys/damaged-records.verify.ts), [window sizes and overflow](../journeys/viewport-overflow.verify.ts)
 
 ## Sub-features
 
 - Browse pending Candidates and approved Assets after reopening.
+- Clear an unsuccessful search with the keyboard. The search field should regain focus, ready for another query.
 - See one card for a chain of local edits, titled with its source and last step (`fern · 64×64 grid`). **Earlier steps** opens the results it was made from. AI Candidates never fold.
 - See every import under **Imported PNGs** with **Not used yet**, **Newest: 64×64 grid** or **Used in …**. An import with results opens the newest one and keeps **Edit original** as its second action. A result whose file is damaged offers **Edit original** too, in the Library and in every editor tool.
 - Remove an unapproved import or local result with the steps only it uses, then bring it back with **Undo**.
 - Land on the new Asset, or on the result last shown, when leaving the editor. After **Undo** that earlier result has its own card.
 - Search by Asset name and filter by a saved tag.
+- In Candidates, search for a missing path and then `assets/knight/source.png`. The populated project shows AI Candidate 33333333 for the second query on Windows and macOS.
 - Sort every view by **Newest**, **Name** or **Size**.
 - Rename an Asset from the pencil next to its name or from the tile menu. All its Revisions show the new name.
 - Right-click a tile for its actions. The tile is selected first.

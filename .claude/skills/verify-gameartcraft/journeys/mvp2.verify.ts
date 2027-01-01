@@ -636,7 +636,7 @@ test("accepts MVP 2 in one project and repeats its local work offline", async ()
     expect(jobs.length).toBeGreaterThan(0);
 
     s = await launchApp({ codex: "offline", root });
-    await goOffline(s.page, resolve(root, "bin"));
+    await goOffline(s.page, s.providerBin);
     await resize(s.app, s.page, [1440, 900]);
     const packaged = await s.app.evaluate(({ app }) => app.isPackaged);
     s.note(`The app is ${packaged ? "the packaged" : "a development"} build.`);

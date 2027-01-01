@@ -7,20 +7,10 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { delimiter, resolve } from "node:path";
+import { delimiter, resolve, sep } from "node:path";
 
-import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
-
-// A shell script named "codex" cannot intercept a Windows codex.exe lookup.
-export function unixProviderPath(directory: string, path: string | undefined) {
-  if (process.platform === "win32") {
-    throw new Error(
-      "This test requires a Unix Codex fixture. Electron was not launched."
-    );
-  }
-  return [directory, path ?? "/usr/bin:/bin"].join(delimiter);
-}
+import { expect, test } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 
 // The provider receives an allowlist of environment variables. The witness
 // must therefore be relative to the executable, not supplied by the caller.
@@ -116,10 +106,10 @@ export async function goOffline(page: Page, directory: string) {
   writeFileSync(resolve(directory, "watch"), "");
 }
 
-export function offlineCodexEnvironment(directory: string) {
+/** The caller supplies either the offline probe or the fake app-server. */
+export function testCodexEnvironment(directory: string) {
   const codexHome = resolve(directory, "home");
   mkdirSync(codexHome, { recursive: true });
-  installProbe(directory);
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
       key !== "ELECTRON_RUN_AS_NODE" &&
@@ -134,4 +124,60 @@ export function offlineCodexEnvironment(directory: string) {
     PATH: [directory, process.env.PATH ?? "/usr/bin:/bin"].join(delimiter),
     CODEX_HOME: codexHome,
   };
+}
+
+export function offlineCodexEnvironment(directory: string) {
+  const env = testCodexEnvironment(directory);
+  installProbe(directory);
+  return env;
+}
+
+// Each compiled Bun fixture takes about 110 MiB. Keep the script for diagnosis
+// and release only binaries created in this test's private output folder.
+const compiled = new WeakMap<TestInfo, Set<string>>();
+
+export function removeCompiledProviders(info: TestInfo) {
+  for (const file of compiled.get(info) ?? []) {
+    rmSync(file, { force: true });
+  }
+  compiled.delete(info);
+}
+
+// A JavaScript app-server fixture must be an executable on Windows.
+// Finish installation before launching Electron, with an isolated Codex home.
+export function javascriptCodexEnvironment(
+  bin: string,
+  home: string,
+  source: string
+) {
+  const windows = process.platform === "win32";
+  const script = resolve(bin, windows ? "codex.mjs" : "codex");
+  writeFileSync(script, source, { mode: 0o755 });
+  if (windows) {
+    // Windows finds only codex.exe. Never compile over a running probe.
+    const compile = () => {
+      execFileSync(
+        "bun",
+        ["build", "--compile", script, "--outfile", resolve(bin, "codex.exe")],
+        { windowsHide: true, timeout: 30_000 }
+      );
+    };
+    try {
+      compile();
+    } catch (error) {
+      // Side by side, bun now and then can't size the file it just made.
+      if (!String(error).includes("ftruncate")) {
+        throw error;
+      }
+      compile();
+    }
+    const info = test.info();
+    const binary = resolve(bin, "codex.exe");
+    if (binary.startsWith(info.outputDir + sep)) {
+      const files = compiled.get(info) ?? new Set<string>();
+      files.add(binary);
+      compiled.set(info, files);
+    }
+  }
+  return { ...testCodexEnvironment(bin), CODEX_HOME: home };
 }

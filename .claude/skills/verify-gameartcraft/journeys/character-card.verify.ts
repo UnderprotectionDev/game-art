@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import {
   copyFileSync,
+  mkdirSync,
   existsSync,
   readFileSync,
   readdirSync,
@@ -20,6 +22,7 @@ import {
   generateClip,
   hashFolder,
   openKnight,
+  openProject,
   restart,
   settled,
   sheet,
@@ -656,6 +659,118 @@ test("a damaged card keeps its file and takes no links", async () => {
       card.linked.getByRole("button", { name: /^Inspect Sword/u })
     ).toBeVisible();
     s.note("The damaged file kept its bytes; the restored file came back.");
+  } finally {
+    await s.close();
+  }
+});
+
+test("a full character card still lets the user unlink and replace one Asset offline", async () => {
+  const s = await launchApp({ codex: "offline" });
+  try {
+    const fixture = resolve(
+      import.meta.dirname,
+      "../../../../crates/core/tests/fixtures/approved-knight"
+    );
+    const entry = resolve(fixture, "assets/knight");
+    const original = z
+      .looseObject({ assetId: z.string() })
+      .parse(
+        JSON.parse(
+          readFileSync(resolve(entry, "revision.generation.json"), "utf-8")
+        )
+      );
+    copyFileSync(
+      resolve(fixture, "gameartcraft.json"),
+      resolve(s.projectFolder, "gameartcraft.json")
+    );
+    const links = [];
+    for (let i = 0; i <= 65; i += 1) {
+      const stem = `assets/pose-${i}`;
+      const folder = resolve(s.projectFolder, stem);
+      mkdirSync(folder, { recursive: true });
+      const imagePath = `${stem}/revision.png`;
+      copyFileSync(
+        resolve(entry, "revision.png"),
+        resolve(folder, "revision.png")
+      );
+      const assetId = i === 0 ? original.assetId : randomUUID();
+      const assetName =
+        i === 0 ? "A Knight" : `Pose ${String(i).padStart(2, "0")}`;
+      const item = {
+        ...original,
+        sourceId: randomUUID(),
+        resultId: randomUUID(),
+        revisionId: randomUUID(),
+        assetId,
+        assetName,
+        sourcePath: imagePath,
+        imagePath,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 65 - i)).toISOString(),
+      };
+      writeFileSync(
+        resolve(folder, "revision.generation.json"),
+        JSON.stringify(item)
+      );
+      if (i > 0 && i <= 64) {
+        links.push({ assetId, kind: "pose" });
+      }
+    }
+    const cards = resolve(s.projectFolder, "characters");
+    mkdirSync(cards);
+    const path = resolve(cards, `${original.assetId}.json`);
+    writeFileSync(
+      path,
+      JSON.stringify({ schemaVersion: 1, assetId: original.assetId, links })
+    );
+    const before = hashFolder(resolve(s.projectFolder, "assets"));
+    await resize(s.app, s.page, [1440, 900]);
+    await openProject(s);
+    const card = await openCard(s, "A Knight");
+    await expect(card.linked.getByRole("button")).toHaveCount(64);
+    await s.capture("full-card");
+    await activate(
+      card.surface
+        .getByRole("button", { name: "Link an Asset", exact: true })
+        .last()
+    );
+    const dialog = s.page.getByRole("dialog", { name: "Link an Asset" });
+    await expect(dialog.getByRole("alert")).toContainText("64 linked Assets");
+    await s.capture("full-link-limit");
+    await activate(dialog.getByRole("button", { name: "Back to card" }));
+    await card.linked
+      .getByRole("button", { name: /^Inspect Pose 64/u })
+      .click();
+    await activate(
+      card.selected.getByRole("button", { name: "Link options for Pose 64" })
+    );
+    await activate(
+      s.page.getByRole("menuitem", { name: "Unlink", exact: true })
+    );
+    await expect
+      .poll(
+        () =>
+          cardFile.parse(JSON.parse(readFileSync(path, "utf-8"))).links.length
+      )
+      .toBe(63);
+    await card.open("Overview");
+    await activate(
+      card.surface
+        .getByRole("button", { name: "Link an Asset", exact: true })
+        .last()
+    );
+    const choices = dialog
+      .getByRole("list", { name: "Approved Assets" })
+      .getByRole("button");
+    await expect(choices.nth(1)).toHaveAccessibleName(/^Pose 65/u);
+    await choices.nth(1).click();
+    await dialog.getByRole("button", { name: "Pose", exact: true }).click();
+    await activate(dialog.getByRole("button", { name: /^Link to /u }));
+    await expect(dialog).toBeHidden();
+    await expect(
+      card.linked.getByRole("button", { name: /^Inspect Pose 65/u })
+    ).toBeVisible();
+    expect(hashFolder(resolve(s.projectFolder, "assets"))).toEqual(before);
+    await s.capture("full-link-replaced");
   } finally {
     await s.close();
   }

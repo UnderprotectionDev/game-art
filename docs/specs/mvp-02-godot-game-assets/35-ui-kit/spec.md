@@ -27,6 +27,8 @@ Panel yazı kalıntısı olmadan hazırlanır; düğme, çerçeve ve diğer aray
 
 ### Approve Each State Image Separately
 
+Bir parça onaylandığında aynı üretimin diğer adayları erişilebilir kalır ve bekleyen inceleme sayacından çıkar. Diğer parçalara ait adayların sayısı değişmez.
+
 Hazır, beklemede ve kullanılamaz görselleri ayrı durumlar olarak ele alınır. İki onay diğer durumun tamamlanmış sayılmasına yol açmaz.
 
 Her durum ayrı onaylanır; eksik durum görünür ve yalnız o üretilir.

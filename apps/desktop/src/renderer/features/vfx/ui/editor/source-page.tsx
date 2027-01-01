@@ -113,9 +113,9 @@ export function SourcePage() {
               ]}
             />
           </InspectorSection>
-          <InspectorSection label="PREPARED ON THIS MAC">
+          <InspectorSection label="PREPARED ON THIS DEVICE">
             <Facts
-              label="Prepared on this Mac"
+              label="Prepared on this device"
               rows={[
                 ["File", base],
                 [

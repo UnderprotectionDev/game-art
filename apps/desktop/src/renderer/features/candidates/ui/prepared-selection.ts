@@ -5,16 +5,18 @@ import type {
 } from "@gameartcraft/contracts";
 import { hashKey } from "@tanstack/react-query";
 
+type TargetPreview = Omit<GridPreview, "inputPng"> & { inputPng?: string };
+
 /** A prepared target preview and the exact request that produced it. */
 export interface PreparedSelection {
   request: ApplyPixelGridInput;
-  preview: GridPreview;
+  preview: TargetPreview;
 }
 
 /** True only when a preview response belongs to this Candidate and request;
  * a stale or relabelled response is never handed onward for approval. */
 export function matchesCandidate(
-  preview: GridPreview,
+  preview: TargetPreview,
   candidate: Candidate,
   request: ApplyPixelGridInput
 ) {

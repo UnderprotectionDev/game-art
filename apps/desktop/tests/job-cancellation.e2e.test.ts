@@ -23,7 +23,7 @@ import {
   slotFacts,
   tabTo,
 } from "./jobs-ui-helpers";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
 function provider(home: string, png: string) {
   return `#!/usr/bin/env node
@@ -119,17 +119,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     import.meta.dirname,
     "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.png"
   );
-  writeFileSync(resolve(fixtures, "codex"), provider(home, png), {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = unixProviderPath(fixtures, env.PATH);
+  const env = javascriptCodexEnvironment(fixtures, home, provider(home, png));
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const holdPng = resolve(home, "hold-png");
   const requestCountPath = resolve(home, "requests");

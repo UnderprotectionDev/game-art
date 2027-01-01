@@ -14,7 +14,7 @@ use gameartcraft_core::{
         GodotClipSetPicture, GodotClipSetView, GodotClipStatus, GodotClipTiming,
         GodotDirectionChange as Change, GodotDirectionPlan, GodotExports,
         GodotFileBefore as Before, GodotFileChange as FileChange, GodotFileState as State,
-        GodotOpenFile as Now, GodotTargetError, StartGodotClipSetInput,
+        GodotOpenFile as Now, StartGodotClipSetInput,
     },
 };
 use image::RgbaImage;
@@ -889,6 +889,28 @@ fn a_jump_plays_five_cells_from_three_new_keyposes_and_the_neutral() {
 }
 
 #[test]
+fn a_repeat_with_its_own_height_survives_another_directions_delivery() {
+    let game = Game::walks(&ALL);
+    game.correct(
+        Facing::Nw,
+        &[
+            ClipAction::Repeat { frame: 1 },
+            lift(5, 6),
+            duration(5, 210),
+        ],
+    );
+    let first = game.deliver(&ALL);
+    let north_west = &first.directions[Facing::Nw as usize];
+    assert_eq!(north_west.frames[4].repeats, Some(1));
+    assert_eq!(north_west.frames[4].root_offset, 6);
+
+    game.correct(Facing::S, &[duration(1, 260)]);
+    let second = game.deliver(&[Facing::S]);
+    assert_eq!(&second.directions[Facing::Nw as usize], north_west);
+    assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
+}
+
+#[test]
 fn a_repeated_drawing_edited_in_godot_keeps_its_own_timing() {
     let game = jumps();
     game.deliver(&ALL);
@@ -1459,7 +1481,7 @@ fn foreign_files_and_folders_are_never_taken_over() {
         std::os::unix::fs::symlink(&elsewhere, game.folder()).unwrap();
         assert_eq!(
             game.try_view(None, GodotClipTiming::Clip),
-            Err(GodotTargetError::DeliveryFolderConflict.into())
+            Err(gameartcraft_core::exports::GodotTargetError::DeliveryFolderConflict.into())
         );
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
     }

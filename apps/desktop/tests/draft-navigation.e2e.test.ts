@@ -22,7 +22,7 @@ import {
   openJob,
   reviewSelected,
 } from "./jobs-ui-helpers";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
 const tab = (page: Page, name: string) =>
   page.getByRole("tab", { name, exact: true });
@@ -63,17 +63,11 @@ async function withProject(
   writeFileSync(source, PNG.sync.write(sprite));
   sprite.data.fill(Buffer.from([30, 20, 200, 255]));
   writeFileSync(generated, PNG.sync.write(sprite));
-  writeFileSync(resolve(bin, "codex"), fakeCodexProvider(home, generated), {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    fakeCodexProvider(home, generated)
   );
-  env.PATH = unixProviderPath(bin, env.PATH);
   const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

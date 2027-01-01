@@ -382,7 +382,7 @@ describe("Sent images", () => {
     await character.findByText("Codex confirms it");
     expect(
       screen
-        .getAllByRole("list", { name: /Sent images|Stayed on this Mac/u })
+        .getAllByRole("list", { name: /Sent images|Stayed on this device/u })
         .flatMap((list) => within(list).getAllByRole("listitem"))
         .map((item) => item.textContent)
     ).toStrictEqual([

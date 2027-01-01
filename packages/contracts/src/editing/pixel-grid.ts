@@ -224,6 +224,14 @@ export const pixelGridContract = {
     .input(importedSourceInputSchema)
     .output(inspectionSchema),
   gridInputPreview: preview,
+  previewGridTarget: oc
+    .errors(pixelGridErrors)
+    .input(applyPixelGridInputSchema)
+    .output(
+      gridPreviewMetadataSchema
+        .extend({ targetPng: pngDataUrlSchema })
+        .refine(previewIdentityMatches)
+    ),
   previewPixelGrid: oc
     .errors(pixelGridErrors)
     .input(applyPixelGridInputSchema)

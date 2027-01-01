@@ -234,6 +234,9 @@ test("an edited walk produces a pixel-aligned sprite sheet", async () => {
     try {
       view = await sheetFromJobs(s);
       await expect(button(view, "Try again")).toBeEnabled();
+      await expect(view.getByRole("alert")).toContainText(
+        "Check that the sprite sheet folder is writable"
+      );
       await expect(button(view, "Copy details")).toBeEnabled();
       expect(existsSync(r2.sheet)).toBe(false);
       expect(hashFolder(clips)).toEqual(approvals);

@@ -496,6 +496,24 @@ button.editor-chip:focus-visible {
   color: var(--color-workbench-label-text);
   white-space: nowrap;
 }
+@media (max-width: 1000px) {
+  .editor-canvas[data-split="true"] .editor-pane-label {
+    top: 5px;
+    left: 5px;
+    max-width: calc(100% - 10px);
+    display: block;
+    padding: 3px 5px;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  .editor-canvas[data-split="true"] .editor-pane-label b {
+    margin-right: 6px;
+  }
+  .editor-canvas[data-split="true"] .editor-pane-label span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .editor-pane-message {
   max-width: 320px;
   padding: 0 24px;

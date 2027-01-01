@@ -40,4 +40,4 @@ Full page: **Review export** in the same article or in the Asset detail's **Expo
 
 Check the export receipt against the saved Revision, PNG dimensions and destination path, including a subsequent export to the same path.
 
-Set `GAC_VERIFY_ALPHA_PNG` to the archived 32 × 32 Forest Knight R2. The approval and decoded receipt report that no pixels are fully opaque. Verify all exported alpha values against the imported image and use the light and dark backgrounds to inspect the result.
+The default check uses the approved 32 × 32 Knight fixture with 499 visible pixels and alpha levels 1 through 254. Set `GAC_VERIFY_ALPHA_PNG` to run the archived Forest Knight R2 with 496 partial-alpha pixels instead. The approval and decoded receipt report that no pixels are fully opaque. Verify all exported alpha values against the imported image and use the light and dark backgrounds to inspect the result.

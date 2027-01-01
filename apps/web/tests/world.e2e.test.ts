@@ -153,13 +153,28 @@ test("a window made narrow frames the stop like a phone", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  await visit(page, "change");
-  const phone = await settled(page);
+  // A stationary canvas can still show the previous stop during a resize.
+  const atChange = async () => {
+    await visit(page, "change");
+    await expect(
+      page.getByRole("button", { name: "Rose", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(
+        async () =>
+          await page.locator(".map-front canvas").evaluate((canvas) => {
+            const { width } = canvas.getBoundingClientRect();
+            return width >= innerWidth && width < innerWidth + 8;
+          })
+      )
+      .toBe(true);
+    return await settled(page);
+  };
+  const phone = await atChange();
   await page.setViewportSize({ width: 1440, height: 844 });
-  await visit(page, "change");
-  expect(await settled(page)).not.toBe(phone);
+  expect(await atChange()).not.toBe(phone);
   await page.setViewportSize({ width: 390, height: 844 });
-  await visit(page, "change");
+  await atChange();
   await expect.poll(async () => await settled(page)).toBe(phone);
 });
 
@@ -257,6 +272,9 @@ test("the recipe sample can be taken back and approved again", async ({
 }) => {
   await open(page);
   await visit(page, "batch");
+  await expect(
+    page.getByRole("heading", { name: "Recipe preview." })
+  ).toBeVisible();
   const approved = page.getByRole("button", { name: "Sample approved" });
   await approved.click();
   await page.getByRole("button", { name: "Approve sample" }).click();
@@ -759,6 +777,34 @@ test("the loader shows progress and then leaves", async ({ page }) => {
   await expect(loader).toHaveCount(0);
 });
 
+test("a missing loader canvas context does not block the page", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const canvas = document.querySelector(".loader canvas");
+      if (canvas) {
+        Object.defineProperty(canvas, "getContext", {
+          value: () => {
+            document.documentElement.dataset.loaderContext = "unavailable";
+            return null;
+          },
+        });
+        observer.disconnect();
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-loader-context",
+    "unavailable"
+  );
+  await expect(page.locator('.walk[data-ready="true"]')).toBeAttached();
+  await expect(page.locator(".loader")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
 test("a map that cannot load still leaves a readable page", async ({
   page,
 }) => {
@@ -801,6 +847,12 @@ test("every export format changes what stands behind the gate", async ({
     await page.getByRole("button", { name: format, exact: true }).click();
     // oxlint-disable-next-line no-await-in-loop
     await expect(gateOf(page, format)).toBeVisible();
+    if (format !== "PNG") {
+      // oxlint-disable-next-line no-await-in-loop
+      await expect(page.locator("#export .receipt")).toContainText(
+        format === "Sheet" ? "JSON planned" : "Aseprite planned"
+      );
+    }
     // oxlint-disable-next-line no-await-in-loop
     seen.add(await settled(page));
   }
@@ -1243,7 +1295,11 @@ async function begin(page: Page) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await expect(page.locator('.walk[data-ready="true"]')).toBeAttached();
-  await expect(page.locator(".loader")).toHaveCount(0);
+  // Observe the first uncovered frame before the pencil starts drawing.
+  await page.waitForFunction(() => !document.querySelector(".loader"), null, {
+    polling: "raf",
+    timeout: 5000,
+  });
   return errors;
 }
 

@@ -308,7 +308,7 @@ export const referencesScene: Scene = {
     }),
     state("whats-sent", "What's sent", { prompt: keep }, async (root) => {
       await reuse(root);
-      await click(root, 'button[aria-label="Capability details"]');
+      await click(root, "button", /^What's sent/u);
     }),
   ],
 };

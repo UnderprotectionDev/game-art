@@ -1,47 +1,33 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { expect, _electron as electron } from "@playwright/test";
 
 import { closeApp, test } from "./close-app";
-import { unixProviderPath } from "./offline-codex-environment";
+import { connectionCodex } from "./connection-codex";
+import type { ConnectionReply } from "./connection-codex";
+
 // Real desktop IPC with a deterministic local provider. No network, login or
 // image generation against a real account is needed for visual acceptance.
-const fixture = `#!/bin/sh
-mode=$(cat "$0.mode")
-if [ "$1" = "--version" ]; then
-  if [ "$mode" = "checking" ]; then sleep 2; fi
-  echo 'codex-cli 0.174.0'; exit
-fi
-while read -r line; do
-  id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
-  case "$line" in
-    *'"method":"initialize"'*)
-      if [ "$mode" = "protocol" ]; then
-        printf '{"id":%s,"result":{}}\\n' "$id"
-      else
-        printf '{"id":%s,"result":{"codexHome":"/fixture/.codex","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\\n' "$id"
-      fi;;
-    *'"method":"account/read"'*)
-      case "$mode" in
-        noSession) account=null;;
-        apiKey) account='{"type":"apiKey"}';;
-        expired) printf '{"id":%s,"error":{"code":-32603,"message":"workspace routing discovery unauthorized (401)"}}\\n' "$id"; continue;;
-        *) account='{"type":"chatgpt","email":"long.account.name@example.invalid","planType":"plus"}';;
-      esac
-      printf '{"id":%s,"result":{"account":%s,"requiresOpenaiAuth":true}}\\n' "$id" "$account";;
-    *'"method":"modelProvider/capabilities/read"'*)
-      capability=true
-      if [ "$mode" = "unavailable" ]; then capability=false; fi
-      printf '{"id":%s,"result":{"imageGeneration":%s,"webSearch":true}}\\n' "$id" "$capability";;
-    *'"method":"account/rateLimits/read"'*)
-      percent=38
-      if [ "$mode" = "quota" ]; then percent=100; fi
-      printf '{"id":%s,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":%s,"windowDurationMins":300,"resetsAt":1900000000},"secondary":{"usedPercent":61,"windowDurationMins":10080}}}}\\n' "$id" "$percent";;
-  esac
-done
-`;
+const available: ConnectionReply = {
+  account: {
+    type: "chatgpt",
+    email: "long.account.name@example.invalid",
+    planType: "plus",
+  },
+  usedPercent: 38,
+};
+const replies = {
+  available,
+  noSession: { account: null },
+  apiKey: { account: { type: "apiKey" } },
+  expired: { ...available, fault: "expired" },
+  protocol: { ...available, fault: "protocol" },
+  checking: { ...available, versionDelay: 2000 },
+  unavailable: { ...available, imageGeneration: false },
+  quota: { ...available, usedPercent: 100 },
+} satisfies Record<string, ConnectionReply>;
 
 test("AI Connection Paper variants use real IPC data and preserve the project workspace", async () => {
   test.setTimeout(120_000);
@@ -54,20 +40,10 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
   const fixtures = test.info().outputPath("fixtures");
   const folder = resolve(fixtures, "project");
   mkdirSync(folder, { recursive: true });
-  const binary = resolve(fixtures, "codex");
-  writeFileSync(binary, fixture, { mode: 0o755 });
-  const mode = (value: string) => {
-    writeFileSync(`${binary}.mode`, value);
+  const { binary, env, reply } = connectionCodex(fixtures, replies.noSession);
+  const mode = (value: keyof typeof replies) => {
+    reply(replies[value]);
   };
-  mode("noSession");
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = unixProviderPath(fixtures, env.PATH);
   const args = [`--user-data-dir=${test.info().outputPath("user-data")}`];
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -118,7 +94,7 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
       hero.getByText("Not signed in", { exact: true })
     ).toBeVisible();
     await expect(hero.locator(".connection-command code")).toHaveText(
-      "$ codex login"
+      `${process.platform === "win32" ? "PS>" : "$"} codex login`
     );
     await expect(
       hero.locator("code", { hasText: "codex login --device-auth" })

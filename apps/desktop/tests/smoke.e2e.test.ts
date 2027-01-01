@@ -14,19 +14,7 @@ import { expect, _electron as electron } from "@playwright/test";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 
 import { closeApp, test } from "./close-app";
-import { unixProviderPath } from "./offline-codex-environment";
-
-const fixture = (account: string) => `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
-read -r line
-echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"codex-cli/0.174.0"}}'
-read -r line
-read -r line
-echo '{"id":2,"result":{"requiresOpenaiAuth":true,"account":${account}}}'
-read -r line
-echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
-read -r line
-`;
+import { connectionCodex } from "./connection-codex";
 
 test("compiled Electron round trip and worker recovery", async () => {
   const packaged = process.env.PACKAGED_SMOKE === "1";
@@ -36,22 +24,14 @@ test("compiled Electron round trip and worker recovery", async () => {
   if (typeof electronPath !== "string") {
     throw new TypeError("Electron binary path is unavailable");
   }
-  // T3 and other Electron-hosted shells may export ELECTRON_RUN_AS_NODE.
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
   // Packaged smoke must never use a real account or CLIs installed on CI.
   const fixtures = test.info().outputPath("codex-bin");
-  mkdirSync(fixtures, { recursive: true });
-  const installed = resolve(fixtures, "codex");
-  const selected = resolve(fixtures, "selected-codex");
-  writeFileSync(installed, fixture("null"), { mode: 0o755 });
-  writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
-  env.PATH = unixProviderPath(fixtures, env.PATH);
+  const { binary: installed, env } = connectionCodex(fixtures, {
+    account: null,
+  });
+  const { binary: selected } = connectionCodex(resolve(fixtures, "selected"), {
+    account: { type: "apiKey" },
+  });
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     packaged
@@ -315,14 +295,29 @@ test("compiled Electron round trip and worker recovery", async () => {
           return response.status;
         })
       ).toBe(404);
-      const entries = await desktopApp.evaluate(({ app }) => {
+      const { entries, assets } = await desktopApp.evaluate(({ app }) => {
         const fs = process.getBuiltinModule("node:fs");
         if (fs === undefined) {
           throw new Error("Missing filesystem module");
         }
-        return fs.readdirSync(app.getAppPath()).toSorted();
+        return {
+          entries: fs.readdirSync(app.getAppPath()).toSorted(),
+          assets: fs.readdirSync(`${app.getAppPath()}/out/renderer/assets`),
+        };
       });
       expect(entries).toEqual(["out", "package.json"]);
+      // Development uses file URLs and cannot catch missing protocol formats.
+      expect(assets.length).toBeGreaterThan(0);
+      const unavailable = await page.evaluate(async (names) => {
+        const responses = await Promise.all(
+          names.map(async (asset) => {
+            const response = await fetch(`/assets/${asset}`);
+            return { asset, status: response.status };
+          })
+        );
+        return responses.filter(({ status }) => status !== 200);
+      }, assets);
+      expect(unavailable).toEqual([]);
       const resources = resolve(appDirectory, "Contents/Resources");
       expect(existsSync(resolve(resources, "app.asar"))).toBe(true);
       expect(readdirSync(resolve(resources, "native"))).toContain(
@@ -393,9 +388,10 @@ test("development renderer origin connects automatically", async () => {
     throw new TypeError("Electron binary path is unavailable");
   }
   const fixtures = test.info().outputPath("codex-bin");
-  mkdirSync(fixtures, { recursive: true });
-  const installed = resolve(fixtures, "codex");
-  writeFileSync(installed, fixture("null"), { mode: 0o755 });
+  const { env: providerEnv } = connectionCodex(fixtures, { account: null });
+  const { binary: selected } = connectionCodex(resolve(fixtures, "selected"), {
+    account: { type: "apiKey" },
+  });
   const { preview } = await import("vite");
   const server = await preview({
     configFile: false,
@@ -408,15 +404,10 @@ test("development renderer origin connects automatically", async () => {
     if (address === null || typeof address === "string") {
       throw new Error("Renderer server address unavailable");
     }
-    const env = Object.fromEntries(
-      Object.entries(process.env).flatMap(([key, value]) =>
-        key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-          ? [[key, value]]
-          : []
-      )
-    );
-    env.PATH = unixProviderPath(fixtures, env.PATH);
-    env.ELECTRON_RENDERER_URL = `http://127.0.0.1:${address.port}`;
+    const env = {
+      ...providerEnv,
+      ELECTRON_RENDERER_URL: `http://127.0.0.1:${address.port}`,
+    };
     const desktopApp = await electron.launch({
       env,
       executablePath: electronPath,
@@ -433,8 +424,6 @@ test("development renderer origin connects automatically", async () => {
       await expect(
         page.getByText("No ChatGPT session.", { exact: false })
       ).toBeVisible();
-      const selected = resolve(fixtures, "selected-codex");
-      writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
       await desktopApp.evaluate(({ dialog }, executable) => {
         dialog.showOpenDialog = async () =>
           await Promise.resolve({

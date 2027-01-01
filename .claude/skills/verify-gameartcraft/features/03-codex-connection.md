@@ -5,7 +5,8 @@ Spec folder `docs/specs/mvp-01-single-image-production/03-codex-connection/` · 
 ## Sub-features
 
 - Diagnose the selected executable and display its CLI version.
-- Explain a missing executable and recover through the file picker.
+- On Windows, check the PowerShell command for the selected executable. Switching accounts must only start login after logout succeeds.
+- Explain a missing executable and recover through the file picker. On Windows the message should name `codex.exe` and omit Finder and Dock instructions.
 - Confirm the image tool with the first successful generation.
 - Retry the local worker after automatic recovery stops and reopen the saved project.
 - Reload the workspace after the window crashes, and choose **Reload workspace** or **Quit** when it crashes again within a minute.

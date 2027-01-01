@@ -210,9 +210,9 @@ export function Lair() {
         </div>
       </nav>
       <p ref={note}>
-        This is a sample world. You build the map and the game; GameArtCraft
-        draws the art. Pictures are made through your own ChatGPT account and
-        shown here faster than they run. Local editing works offline.
+        You build the map and the game. GameArtCraft helps with the art. This
+        demo uses prepared examples. In the app, AI generation runs through your
+        ChatGPT account. Local editing works offline.
       </p>
       {isStill ? null : (
         <p aria-hidden="true" className="lair-hint">

@@ -228,6 +228,8 @@
       },
       "completed": true,
       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "artHeight": 39,
+      "referenceArtHeight": 41,
       "checks": {
         "size": {
           "width": 48,

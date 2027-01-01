@@ -18,7 +18,10 @@ import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { fakeCodexProvider } from "../../../../../apps/desktop/tests/fake-codex";
-import { unixProviderPath } from "../../../../../apps/desktop/tests/offline-codex-environment";
+import {
+  javascriptCodexEnvironment,
+  offlineCodexEnvironment,
+} from "../../../../../apps/desktop/tests/offline-codex-environment";
 import { closeAuditApp, test, trackApp } from "../../harness";
 
 const repo = resolve(import.meta.dirname, "../../../../..");
@@ -195,22 +198,17 @@ export async function launch(
   for (const d of [projectFolder, bin, home, videos]) {
     mkdirSync(d);
   }
-  writeFileSync(
-    resolve(bin, "codex"),
+  const env =
     codex === "fake"
-      ? fakeCodexProvider(
+      ? javascriptCodexEnvironment(
+          bin,
           home,
-          opts.fakeImage ?? resolve(fixtures, "sprite-1024.png")
+          fakeCodexProvider(
+            home,
+            opts.fakeImage ?? resolve(fixtures, "sprite-1024.png")
+          )
         )
-      : "#!/bin/sh\nexit 1\n",
-    { mode: 0o755 }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([k, v]) =>
-      k !== "ELECTRON_RUN_AS_NODE" && v !== undefined ? [[k, v]] : []
-    )
-  );
-  env.PATH = unixProviderPath(bin, env.PATH);
+      : offlineCodexEnvironment(bin);
   env.CODEX_HOME = home;
   const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(
     "electron"

@@ -189,5 +189,23 @@ Bir oyun çevresinin tekrar kullanılabilir tile parçaları ile bunların yerle
 **Terrain Transition** (Arazi geçişi):
 İki arazi türünün ortak sınırında uyumlu birleşmesi için tasarlanmış tile parçaları.
 
+**Seamless Texture** (Kesintisiz doku):
+Yatay ve dikey tekrarlandığında karşılıklı kenarları görünür bir dikiş oluşturmadan birleşen görsel.
+
+**UI Kit** (Arayüz seti):
+Birlikte kullanılmak üzere aynı görsel dilde hazırlanmış yazısız arayüz parçaları. Her parça ve düğme durumu ayrı onaylanır.
+
+**State Image** (Durum görseli):
+Bir arayüz öğesinin belirli bir durumunda gösterilen görsel. Aynı durum için üretilen alternatifler o durumun adaylarıdır.
+
+**Godot Theme** (Godot teması):
+Onaylı arayüz görsellerini Godot kontrollerinin stil ve durumlarına bağlayan Theme kaynağı.
+
+**VFX Clip** (Görsel efekt klibi):
+Bir görsel efektin zamanlanmış karelerini ve oynatma biçimini taşıyan Animation Clip. Kar ve mağara önizlemelerinde aynı kareler kullanılır.
+
+**VFX Component** (Efekt parçası):
+Başka bir efekt üretiminde yeniden kullanılabilen görsel öğe.
+
 **Parallax Layer** (Parallax katmanı):
 Arka plan kompozisyonunun ayrı hareket hızıyla gösterilen görsel parçalarından biri.

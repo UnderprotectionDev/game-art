@@ -211,7 +211,7 @@ function PictureCard({
             )}
           >
             {goes && <Check size={16} strokeWidth={2.8} aria-hidden="true" />}
-            {goes ? "This one goes" : "Stays on this Mac"}
+            {goes ? "This one goes" : "Stays on this device"}
           </p>
         ) : (
           <button

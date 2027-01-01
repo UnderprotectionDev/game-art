@@ -807,7 +807,7 @@ test("Generate keeps the selected reference readable at wide and narrow widths",
     const profile = page.getByLabel("Style Profile for this job");
     const picker = page.getByLabel("Approved Revision Reference (optional)");
     const card = page.getByRole("region", { name: "Reference for this job" });
-    const sent = page.getByRole("button", { name: "Capability details" });
+    const sent = page.getByRole("button", { name: "What's sent" });
     const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
     await prompt.fill("Paint a woodland prop");
     const tryReference = async (width: number) => {

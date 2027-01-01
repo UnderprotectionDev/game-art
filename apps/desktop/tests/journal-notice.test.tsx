@@ -46,6 +46,7 @@ const styles = createTanstackQueryUtils<
 });
 const editing = createTanstackQueryUtils({
   inspectPixelGrid: vi.fn<Client["editing"]["inspectPixelGrid"]>(),
+  previewGridTarget: vi.fn<Client["editing"]["previewGridTarget"]>(),
   previewPixelGrid: vi.fn<Client["editing"]["previewPixelGrid"]>(),
 });
 

@@ -2,9 +2,10 @@ import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
-import { activate, launchApp, test } from "../harness";
+import { activate, launchApp, resize, test } from "../harness";
 import {
   approveCurrent,
   approvedPngs,
@@ -13,6 +14,36 @@ import {
   createKitProject,
   pngHash,
 } from "./ui-kit.steps";
+
+async function checkShapeCounts(page: Page) {
+  const report = page.getByRole("status", {
+    name: "Shape compared with Ready",
+  });
+  await expect(report).toBeVisible();
+  const mask = async (name: string) => {
+    const src = await page
+      .getByRole("img", { name, exact: true })
+      .getAttribute("src");
+    if (src === null || !src.startsWith("data:image/png;base64,")) {
+      throw new Error(`Missing PNG for ${name}`);
+    }
+    const png = PNG.sync.read(Buffer.from(src.split(",")[1], "base64"));
+    return new Set(
+      [...png.data].flatMap((value, index) =>
+        index % 4 === 3 && value >= 128 ? [index] : []
+      )
+    );
+  };
+  const ready = await mask("Ready");
+  const candidate = await mask("State candidate");
+  const outside = candidate.difference(ready).size;
+  const missing = ready.difference(candidate).size;
+  const text = [
+    outside ? `${outside} px outside` : "",
+    missing ? `${missing} px missing` : "",
+  ].join("");
+  await expect(report).toHaveText(text || "Same shape");
+}
 
 async function verifyKit(resolution: "Compact" | "Detailed") {
   const s = await launchApp({ codex: "fake", fakeImage: art("panel") });
@@ -97,6 +128,13 @@ async function verifyKit(resolution: "Compact" | "Detailed") {
     await expect.poll(() => approvedPngs(s).length).toBe(2);
 
     await activate(rail.getByRole("button", { name: /^Ready/u }));
+    await expect(
+      page.getByText(/The checkerboard shows transparency/u)
+    ).toBeVisible();
+    await expect(page.getByRole("img", { name: "State candidate" })).toHaveCSS(
+      "background-image",
+      /repeating-conic-gradient/u
+    );
     const ready = await approveCurrent(page, wide);
     await expect.poll(() => approvedPngs(s).length).toBe(3);
     expect(approvedPngs(s).toSorted()).toEqual(
@@ -132,6 +170,45 @@ async function verifyKit(resolution: "Compact" | "Detailed") {
     await expect(
       page.getByRole("heading", { name: "Is it still the same button?" })
     ).toBeVisible({ timeout: 30_000 });
+    const overlay = page.getByRole("switch", { name: "Overlay Ready" });
+    await checkShapeCounts(page);
+    const originalSize = await page.evaluate(
+      () => [innerWidth, innerHeight] as const
+    );
+    await resize(s.app, page, [760, 550]);
+    const layout = page.locator(".kit-layout").filter({ has: overlay });
+    await expect
+      .poll(
+        async () =>
+          await layout.evaluate((node) => node.scrollWidth - node.clientWidth)
+      )
+      .toBeLessThanOrEqual(1);
+    const thumbnails = layout.locator(".kit-rail-image img");
+    await expect(thumbnails.first()).toBeVisible();
+    expect(
+      await thumbnails.evaluateAll((images) =>
+        images.every(
+          (image) =>
+            image.parentElement !== null &&
+            image.getBoundingClientRect().width <=
+              image.parentElement.clientWidth
+        )
+      )
+    ).toBe(true);
+    await resize(s.app, page, originalSize);
+    const reference = page.locator(".kit-state-comparison > span img");
+    await expect(reference).toBeHidden();
+    await overlay.focus();
+    await page.keyboard.press("Space");
+    await expect(reference).toBeVisible();
+    await expect(reference).toHaveAttribute(
+      "src",
+      (await page
+        .getByRole("img", { name: "Ready", exact: true })
+        .getAttribute("src")) ?? ""
+    );
+    await page.keyboard.press("Space");
+    await expect(reference).toBeHidden();
     const waiting = await approveCurrent(page, wide);
     await expect.poll(() => approvedPngs(s).length).toBe(4);
     expect(approvedPngs(s)).toContain(waiting);
@@ -185,7 +262,13 @@ async function verifyKit(resolution: "Compact" | "Detailed") {
       page.getByRole("img", { name: "State candidate" })
     ).toHaveAttribute("width", String(wide[0] * zoom));
     await s.capture("06-review-unavailable");
+    await overlay.click();
+    await expect(reference).toBeVisible();
     await activate(button(page, "Review S1"));
+    await expect(overlay).not.toBeChecked();
+    await expect(reference).toBeHidden();
+    await overlay.click();
+    await expect(reference).toBeVisible();
     const unavailable = await approveCurrent(
       page,
       wide,
@@ -200,6 +283,9 @@ async function verifyKit(resolution: "Compact" | "Detailed") {
       page.getByRole("heading", { name: "Brass UI is complete" })
     ).toBeVisible();
     await expect(rail.getByText("5 of 5 approved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Review candidates$/u })
+    ).toHaveCount(0);
     const itemsTitle = page.getByText("Eşyalar", { exact: true });
     const questsTitle = page.getByText("Görev eşyaları", { exact: true });
     await expect(itemsTitle).toBeVisible();

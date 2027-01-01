@@ -475,6 +475,7 @@ export function SaveAs({
 }
 
 export function PrepareRail({
+  children,
   entry,
   name,
   frame,
@@ -488,6 +489,7 @@ export function PrepareRail({
   busy,
   onRetry,
 }: {
+  children: ReactNode;
   entry: RevisionEntry;
   name: string;
   frame: ExportFrame;
@@ -502,6 +504,16 @@ export function PrepareRail({
   onRetry?: () => void;
 }) {
   const { approvedRevision } = entry;
+  const showReceiptFirst = writing || error !== undefined || verificationFailed;
+  const receipt = (
+    <ReceiptPreview
+      entry={entry}
+      revision={revision}
+      writing={writing}
+      error={error}
+      verificationFailed={verificationFailed}
+    />
+  );
   return (
     <>
       <section className="export-prepare-identity">
@@ -561,13 +573,9 @@ export function PrepareRail({
           </Button>
         )}
       </section>
-      <ReceiptPreview
-        entry={entry}
-        revision={revision}
-        writing={writing}
-        error={error}
-        verificationFailed={verificationFailed}
-      />
+      {showReceiptFirst && receipt}
+      {children}
+      {!showReceiptFirst && receipt}
     </>
   );
 }

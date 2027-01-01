@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, PreparedApproval},
@@ -209,7 +209,10 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
         "#c86464"
     );
     assert_eq!(detail["steps"][2]["result"]["resultId"], json!(AI));
-    assert_eq!(detail["source"]["imagePath"], "assets/knight/source.png");
+    assert_eq!(
+        Path::new(detail["source"]["imagePath"].as_str().unwrap()),
+        Path::new("assets/knight/source.png")
+    );
     let generation = &detail["generation"];
     assert_eq!(generation["resultId"], json!(AI));
     assert_eq!(generation["prompt"], "Fixture: a tiny knight icon");

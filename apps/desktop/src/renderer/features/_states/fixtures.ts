@@ -262,6 +262,7 @@ export function imageHandlers(): Handlers {
       sources[artOf(resultId)].src,
     "jobs.referencePreview": () => knight,
     "editing.previewPixelGrid": gridPreview,
+    "editing.previewGridTarget": gridPreview,
   };
 }
 

@@ -36,19 +36,18 @@ export function defaultRequest(
   };
 }
 
-export function preparedOptions(
-  ctx: PreparedPreviewContext,
+function previewOptions<T extends Omit<GridPreview, "inputPng">>(
   request: ApplyPixelGridInput | undefined,
   candidate: Candidate | undefined,
   expectedHash?: string
 ) {
-  return ctx.editing.previewPixelGrid.queryOptions({
+  return {
     input:
       request !== undefined &&
       applyPixelGridInputSchema.safeParse(request).success
         ? request
         : skipToken,
-    select: (data: GridPreview) => {
+    select: (data: T) => {
       if (
         !candidate ||
         !request ||
@@ -63,7 +62,17 @@ export function preparedOptions(
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
-  });
+  } as const;
+}
+export function preparedOptions(
+  ctx: PreparedPreviewContext,
+  request: ApplyPixelGridInput | undefined,
+  candidate: Candidate | undefined,
+  expectedHash?: string
+) {
+  return ctx.editing.previewPixelGrid.queryOptions(
+    previewOptions<GridPreview>(request, candidate, expectedHash)
+  );
 }
 
 function restoredRequest(
@@ -98,7 +107,7 @@ function useRevisionInspection(
 
 /** A local, unsaved target preview. Only a response that belongs to this
  * Candidate and request is returned as `preview`. */
-export function usePreparedPreview(
+function usePreparation(
   ctx: PreparedPreviewContext,
   candidate: Candidate | undefined,
   target: Target | undefined,
@@ -122,8 +131,46 @@ export function usePreparedPreview(
       ? restoredRequest(defaults, recipe)
       : (saved?.request ?? defaults);
   }
+  return { request, input, inspection, hash: revision?.sha256 };
+}
+
+export function usePreparedPreview(
+  ctx: PreparedPreviewContext,
+  candidate: Candidate | undefined,
+  target: Target | undefined,
+  enabled = true
+) {
+  const { request, input, inspection, hash } = usePreparation(
+    ctx,
+    candidate,
+    target,
+    enabled
+  );
+  const query = useQuery(preparedOptions(ctx, request, input, hash));
+  return {
+    query: inspection.isError ? inspection : query,
+    request,
+    preview: query.isSuccess ? query.data : undefined,
+  };
+}
+
+/** The kit stage displays only the target. Leave the full input PNG in the worker. */
+export function usePreparedTarget(
+  ctx: PreparedPreviewContext,
+  candidate: Candidate | undefined,
+  target: Target | undefined,
+  enabled = true
+) {
+  const { request, input, inspection, hash } = usePreparation(
+    ctx,
+    candidate,
+    target,
+    enabled
+  );
   const query = useQuery(
-    preparedOptions(ctx, request, input, revision?.sha256)
+    ctx.editing.previewGridTarget.queryOptions(
+      previewOptions(request, input, hash)
+    )
   );
   return {
     query: inspection.isError ? inspection : query,

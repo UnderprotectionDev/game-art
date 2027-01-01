@@ -253,6 +253,31 @@
   }
 }
 
+@media (max-width: 850px) {
+  .kit-layout {
+    grid-template-columns: 180px minmax(320px, 1fr) 238px;
+  }
+  .kit-centre,
+  .kit-inspector-section {
+    padding-inline: 12px;
+  }
+  .kit-rail-row {
+    gap: 6px;
+    padding-inline: 4px;
+  }
+  .kit-rail-image {
+    width: 60px;
+  }
+  .kit-rail-image .kit-pixel-image {
+    max-width: 54px;
+  }
+  .kit-progress > div,
+  .kit-inspector-section > header {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+}
+
 .kit-panel-stage {
   display: grid;
   grid-template-columns: minmax(0, 452fr) minmax(0, 324fr);
@@ -345,6 +370,15 @@
   padding-inline: 16px;
 }
 
+/* Show transparent patches in the face as well as the outside silhouette. */
+.kit-sibling-stage .kit-pixel-image {
+  background: repeating-conic-gradient(
+      var(--color-canvas-checker-dark) 0 25%,
+      var(--color-workbench-panel) 0 50%
+    )
+    0 0 / 16px 16px;
+}
+
 .kit-sibling-stage section {
   display: grid;
   grid-template-columns: minmax(100px, 26%) minmax(0, 1fr);
@@ -367,6 +401,38 @@
 
 .kit-sibling-stage .kit-compared-candidate {
   border-color: var(--color-workbench-selection-light);
+}
+
+.kit-compared-candidate output {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-state-comparison {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  align-items: center;
+}
+
+.kit-state-comparison > span {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.kit-sibling-stage:has([role="switch"][aria-checked="true"])
+  .kit-state-comparison
+  > span {
+  display: grid;
+}
+
+.kit-state-comparison > span .kit-pixel-image {
+  background: none;
 }
 
 .kit-inspector-footer {

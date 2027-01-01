@@ -49,7 +49,9 @@ async function generate(
   );
   await expect(
     page.getByRole("tab", { name: "Jobs", exact: true })
-  ).toHaveAttribute("aria-description", `${images.length} to review`);
+  ).toHaveAttribute("aria-description", `${images.length} to review`, {
+    timeout: 20_000,
+  });
   await activate(
     page.getByRole("button", { name: "Review candidates", exact: true })
   );

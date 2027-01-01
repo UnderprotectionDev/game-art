@@ -44,6 +44,7 @@
     "test:packaging-deps": "vitest run scripts/packaging-dependencies.test.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@lhci/cli": "0.16.1",
     "@playwright/test": "1.65.1",
     "@size-limit/file": "14.3.0",
@@ -78,20 +79,20 @@
   },
   "overrides": {
     "@electron/asar@3.4.1": {
-      "glob": "14.0.7"
+      "glob": "14.0.9"
     },
     "@electron/osx-sign@1.3.3": {
       "plist": "5.0.1"
     },
     "@electron/universal@2.0.3": {
-      "minimatch": "11.0.10",
+      "minimatch": "11.0.31",
       "plist": "5.0.1"
     },
     "app-builder-lib@26.18.1": {
       "plist": "5.0.1",
       "semver": "7.8.6",
       "tar": "8.2.3",
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "electron-updater@6.8.11": {
       "semver": "7.8.6"
@@ -100,10 +101,10 @@
       "tar": "8.2.3"
     },
     "rimraf@2.6.3": {
-      "glob": "14.0.7"
+      "glob": "14.0.9"
     },
     "rimraf@3.0.2": {
-      "glob": "14.0.7"
+      "glob": "14.0.9"
     }
   },
   "lint-staged": {

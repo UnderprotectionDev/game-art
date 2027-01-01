@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { World } from "@/features/world/world";
+import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/")({
   component: World,
@@ -13,13 +14,9 @@ export const Route = createFileRoute("/")({
       fetchPriority: "low" as const,
       crossOrigin: "anonymous" as const,
     })),
-    meta: [
-      { title: "GameArtCraft — Game art for macOS" },
-      {
-        name: "description",
-        content:
-          "GameArtCraft draws the characters, items, tiles and animation for your 2D game on macOS.",
-      },
-    ],
+    meta: pageMeta(
+      "GameArtCraft — Game art for macOS",
+      "Explore a sample 2D game world with GameArtCraft for macOS. Preview character art, tiles and animation. The Mac build is not available yet."
+    ),
   }),
 });

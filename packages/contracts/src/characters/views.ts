@@ -113,6 +113,8 @@ const viewChecksSchema = z.strictObject({
 export type ViewChecks = z.infer<typeof viewChecksSchema>;
 
 const viewPreviewMetadataSchema = z.strictObject({
+  artHeight: z.number().int().min(1).max(VIEW_SIZE_MAX),
+  referenceArtHeight: z.number().int().min(1).max(VIEW_SIZE_MAX),
   resultId: z.uuid(),
   jobId: z.uuid(),
   view: viewIntentSchema,

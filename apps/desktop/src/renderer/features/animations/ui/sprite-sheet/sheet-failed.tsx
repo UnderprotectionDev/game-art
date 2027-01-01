@@ -7,7 +7,7 @@ import { CopyDetails } from "../clip-editor/copy-details";
 const reasons = {
   DISK_FULL: "The disk is full. Free up some space, then try again.",
   WRITE_FAILED:
-    "The project folder can’t be written. Check its permissions, then try again.",
+    "Check that the sprite sheet folder is writable and the PNG isn’t locked, then try again.",
 } as const satisfies Record<NonNullable<SpriteSheet["failure"]>, string>;
 
 /** The sheet is packed, but its file isn't in the project folder. */

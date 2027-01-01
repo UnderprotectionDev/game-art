@@ -13,7 +13,7 @@ import { _electron as electron, expect } from "@playwright/test";
 import type { CDPSession, ElectronApplication, Page } from "@playwright/test";
 
 import { fakeCodexProvider } from "../../../../../apps/desktop/tests/fake-codex";
-import { unixProviderPath } from "../../../../../apps/desktop/tests/offline-codex-environment";
+import { javascriptCodexEnvironment } from "../../../../../apps/desktop/tests/offline-codex-environment";
 import { closeAuditApp, test, trackApp } from "../../harness";
 
 const repo = resolve(import.meta.dirname, "../../../../..");
@@ -51,18 +51,11 @@ export async function launchAudit(): Promise<Audit> {
   mkdirSync(projectFolder);
   mkdirSync(bin);
   mkdirSync(home);
-  writeFileSync(resolve(bin, "codex"), fakeCodexProvider(home, fakeImage), {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    fakeCodexProvider(home, fakeImage)
   );
-  env.PATH = unixProviderPath(bin, env.PATH);
-  env.CODEX_HOME = home;
   env.GAC_BACKGROUND_TEST = "1";
   const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(
     "electron"

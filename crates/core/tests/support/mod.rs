@@ -22,13 +22,33 @@ use gameartcraft_core::{
 };
 use image::{Rgba, RgbaImage};
 use std::{
+    collections::BTreeMap,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+
+/// Project content only. Windows denies reads of the active ownership lock.
+pub fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut pending = vec![folder.to_owned()];
+    let lock = folder.join(".gameartcraft.lock");
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path != lock {
+                let bytes = fs::read(&path).unwrap();
+                found.insert(path, bytes);
+            }
+        }
+    }
+    found
+}
 
 pub const KNIGHT: &[u8] = include_bytes!("../fixtures/approved-knight/assets/knight/revision.png");
 

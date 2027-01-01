@@ -231,7 +231,7 @@ test("keeps pictures in a set, sends the chosen ones and approves only after bot
   await expect(page.getByText("Codex confirms it")).toBeVisible();
   await expect(page.getByText("No answer from Codex")).toBeVisible();
   await expect(
-    page.getByRole("list", { name: "Stayed on this Mac" })
+    page.getByRole("list", { name: "Stayed on this device" })
   ).toContainText("Ranger");
   expect(sentPictures(s)).toEqual([
     { role: "character", hash: sha256(knight.bytes) },

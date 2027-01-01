@@ -194,7 +194,7 @@ function unread(
         state: "unavailable",
         reason: tilesetErrorMessage(
           read.error,
-          "This Mac could not check the tiles. The files are still there."
+          "This device could not check the tiles. The files are still there."
         ),
         onRetry: () => {
           void read.refetch();

@@ -16,17 +16,18 @@ import { pixelSize } from "../use-walk";
 
 const formats: Record<
   Format,
-  { folder: string; files: string[]; note: string }
+  { folder: string; files: string[]; note: string; planned?: string }
 > = {
   PNG: {
     folder: "academy/",
     files: ["courier-owl.png", "astronomer.png", "cauldron.png"],
-    note: "One picture, exact size",
+    note: "One PNG per item",
   },
   Sheet: {
     folder: "academy/sheets/",
     files: ["courier-owl-fly.png", "courier-owl-fly.json"],
-    note: "12 frames, with positions",
+    note: "12 frames",
+    planned: "JSON planned",
   },
   "Godot 4": {
     folder: "academy/godot/",
@@ -36,7 +37,8 @@ const formats: Record<
   Aseprite: {
     folder: "academy/aseprite/",
     files: ["courier-owl.aseprite"],
-    note: "Two named, timed clips",
+    note: "Two clips",
+    planned: "Aseprite planned",
   },
 };
 
@@ -66,7 +68,7 @@ export function Export() {
   const root = useRef<HTMLDivElement>(null);
   const { format, newest, delivered } = useShared(delivery, (state) => state);
   const isFresh = newest === delivered;
-  const { folder, files, note } = formats[format];
+  const { folder, files, note, planned } = formats[format];
   const latest = plumage(newest, usePlumage());
 
   /** The art leaves through the upper edge of the panel, towards the pier. */
@@ -126,7 +128,15 @@ export function Export() {
           ) : (
             <TriangleAlert aria-hidden="true" size={16} />
           )}
-          {isFresh ? note : "Newer owl"}
+          <span>
+            {isFresh ? note : "Newer owl"}
+            {planned === undefined ? null : (
+              <>
+                <br />
+                {planned}
+              </>
+            )}
+          </span>
         </p>
         <Button
           onClick={() => {

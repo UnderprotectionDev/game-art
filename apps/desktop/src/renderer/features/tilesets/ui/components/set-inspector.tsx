@@ -399,7 +399,7 @@ function missingFooter(
   const gaps = check.missing.map(({ tile }) => tile);
   const undrawn = check.missing.filter(({ fillable }) => !fillable);
   if (undrawn.length > 0) {
-    const reason = `No other tile holds the parts of ${tilesText(undrawn.map(({ tile }) => tile))}, so this Mac can't fill ${undrawn.length === 1 ? "it" : "them"}.`;
+    const reason = `No other tile holds the parts of ${tilesText(undrawn.map(({ tile }) => tile))}, so this device can't fill ${undrawn.length === 1 ? "it" : "them"}.`;
     return made
       ? {
           primary: action("undo", undoLabels[made.step]),
@@ -511,14 +511,14 @@ function footerOf(
     secondary: action("undo", undoLabels[step.step]),
     note:
       replacement === undefined && step.step === "fill"
-        ? `Made on this Mac from ${step.from}, no request sent. ${step.from} stays as it was.`
-        : `${replaces}Saves ${setTotal(check, tiles)} tiles as one set. Made on this Mac from ${step.from}, no request sent.`,
+        ? `Made on this device from ${step.from}, no request sent. ${step.from} stays as it was.`
+        : `${replaces}Saves ${setTotal(check, tiles)} tiles as one set. Made on this device from ${step.from}, no request sent.`,
   };
 }
 
 function MadeHere({ made, undo }: { made: LocalStep; undo: FooterAction }) {
   return (
-    <InspectorSection title="Changed on this Mac" className="tilesets-made">
+    <InspectorSection title="Changed on this device" className="tilesets-made">
       <p>Started from {made.from}, which stays as it was.</p>
       <TilesetsButton
         size="small"

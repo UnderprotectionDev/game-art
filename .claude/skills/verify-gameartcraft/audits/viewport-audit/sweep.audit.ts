@@ -289,7 +289,7 @@ const surfaces: [string, Step][] = [
     "generate-whats-sent",
     async (_s, page) => {
       await tab(page, "Generate");
-      await page.getByRole("button", { name: "Capability details" }).click();
+      await page.getByRole("button", { name: "What's sent" }).click();
     },
   ],
   [

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "resultId": "597f3e87-aa32-424d-ac06-6eabd23d8499",
+  "sourceId": "20dbc9fd-c12c-4b1c-807d-e97e2aa43489",
+  "sourcePath": "assets/a718fb08-1cbc-49c3-8fcc-fd24b75267bb/source.png",
+  "sourceSha256": "ff28a4e00576d041ca6750a60b40bfe377ff2ebf8e3ca9861b476e939fa12114",
+  "assetId": "ce5d6747-1fd8-4db6-816e-cb7132660872",
+  "revisionId": "848bc457-15f5-454d-b22a-76bf14f2df51",
+  "correctionParent": {
+    "assetId": "ce5d6747-1fd8-4db6-816e-cb7132660872",
+    "revisionId": "68ed3c7c-0289-4c5b-bf11-9d8693c12be1",
+    "sourceId": "20dbc9fd-c12c-4b1c-807d-e97e2aa43489",
+    "sha256": "f40a6a4fc2439c0d61db114aad0221bdb9e15f1558954474acbd7206c6fc0912"
+  },
+  "assetName": "Amber knight",
+  "linkedSources": [],
+  "lineage": ["2f860c22-c8ae-4af6-8c49-2e33859b5247"],
+  "imagePath": "assets/revision-597f3e87-aa32-424d-ac06-6eabd23d8499/result.png",
+  "width": 64,
+  "height": 64,
+  "hasAlpha": true,
+  "sha256": "84cd3473fd5908737d823300b63b6d77a7391d6dd42f648c9885c99fd197b5d3",
+  "targetSize": {
+    "width": 64,
+    "height": 64
+  },
+  "kind": "local",
+  "generation": null,
+  "local": {
+    "selectionId": null,
+    "selectionSha256": null,
+    "operation": "approveCandidate",
+    "parameters": {},
+    "localSeed": null,
+    "algorithmVersion": "1"
+  },
+  "createdAt": "2026-12-31T19:08:21.4303725Z"
+}

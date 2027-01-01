@@ -273,7 +273,8 @@ export function clipLabel(
 export function linkableAssets(
   records: Records,
   subjectId: string,
-  search: string
+  search: string,
+  linked: ReadonlyMap<string, CharacterLinkKind>
 ) {
   const wanted = search.trim().toLocaleLowerCase();
   const matches = records
@@ -288,7 +289,13 @@ export function linkableAssets(
           .toLocaleLowerCase()
           .includes(wanted)
     )
-    .toSorted((a, b) => assetDisplayName(a).localeCompare(assetDisplayName(b)));
+    // Already linked Assets must not crowd every selectable result out of the first page.
+    .toSorted(
+      (a, b) =>
+        Number(linked.has(a.approvedRevision.assetId)) -
+          Number(linked.has(b.approvedRevision.assetId)) ||
+        assetDisplayName(a).localeCompare(assetDisplayName(b))
+    );
   return {
     total: matches.length,
     shown: matches.slice(0, 60).map((entry) => nameAsset(records, entry)),

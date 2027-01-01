@@ -43,14 +43,14 @@ function missingReason(
       ? `${description}.`
       : `Walls open on the ${wall} need it.`;
   if (sources === null) {
-    return `${use} No other tile holds the parts it needs, so this Mac can't put it together.`;
+    return `${use} No other tile holds the parts it needs, so this device can't put it together.`;
   }
   const from = [...new Set(sources)].toSorted((a, b) => a - b);
   if (from.length === 1) {
-    return `${use} Tile ${from[0]} holds all of it, so this Mac can put it together.`;
+    return `${use} Tile ${from[0]} holds all of it, so this device can put it together.`;
   }
   const share = from.length === 2 ? "half" : "a part";
-  return `${use} Tiles ${names.format(from.map(String))} each hold ${share} of it, so this Mac can put it together.`;
+  return `${use} Tiles ${names.format(from.map(String))} each hold ${share} of it, so this device can put it together.`;
 }
 
 const strip = { columns: 6, rows: 7 };

@@ -353,6 +353,8 @@ fn a_direction_is_one_request_that_tells_camera_facing_and_equipment_apart() {
         "Do not mirror or flip",
         "transparent margins",
         "32 by 32 pixels",
+        "reference silhouette is 29 of 32 pixels tall",
+        "margins in grid pixels: top 1, bottom 2",
         "flat horizontal baseline",
     ] {
         assert!(sent.prompt.contains(words), "{words}: {}", sent.prompt);
@@ -382,6 +384,8 @@ fn an_approved_view_is_the_prepared_picture_that_was_reviewed() {
 
     let ViewPreview { metadata, png } = studio.preview(result_id).unwrap();
     let visible = 10 * (GROUND as usize - 8);
+    assert_eq!(metadata.art_height, 21);
+    assert_eq!(metadata.reference_art_height, 29);
     assert_eq!(
         metadata.checks,
         ViewChecks {
@@ -436,6 +440,63 @@ fn an_approved_view_is_the_prepared_picture_that_was_reviewed() {
             revision,
             revision_number: 1,
         }]
+    );
+}
+
+/// Codex drew a real shield on a finer grid than the view. One sample per pixel
+/// lost the arms of its cross.
+#[test]
+fn a_shield_emblem_between_two_pixels_keeps_its_shape() {
+    const GOLD: Rgba<u8> = Rgba([240, 198, 106, 255]);
+    let studio = Studio::new();
+    let mut answer = RgbaImage::new(320, 320);
+    let mut fill = |columns: std::ops::Range<u32>, rows: std::ops::Range<u32>, color| {
+        for y in rows {
+            for x in columns.clone() {
+                answer.put_pixel(x, y, color);
+            }
+        }
+    };
+    fill(105..205, 65..295, Rgba([180, 72, 73, 255]));
+    // Seven of ten source pixels wide, and split between two rows of the view.
+    fill(147..154, 126..165, GOLD);
+    fill(136..165, 141..148, GOLD);
+    fill(136..165, 137..141, GOLD);
+    let result_id = studio.draw(Facing::S, encode(&answer));
+    let view = decode(&studio.preview(result_id).unwrap().png);
+    let row = |y: u32| {
+        view.rows()
+            .nth(y as usize)
+            .unwrap()
+            .filter(|p| **p == GOLD)
+            .count()
+    };
+    let widths: Vec<_> = (0..32).map(row).filter(|width| *width > 0).collect();
+    let widest = widths.iter().max().unwrap();
+    assert!(*widest >= 3, "{widths:?}");
+    assert!(
+        widths.first() < Some(widest) && widths.last() < Some(widest),
+        "{widths:?}"
+    );
+}
+
+#[test]
+fn a_character_on_the_border_still_tells_its_height() {
+    let studio = Studio::new();
+    let mut picture = decode(KNIGHT);
+    // The plume reaches the first row.
+    let top = *picture.get_pixel(15, 1);
+    picture.put_pixel(15, 0, if top[3] == 0 { RED } else { top });
+    let asset_id = studio.character(ArtType::PixelArt, &picture);
+    let views = studio.characters().views(asset_id).unwrap();
+    let mut request = studio.view_request(Facing::E);
+    request.view.as_mut().unwrap().character_asset_id = asset_id;
+    request.reference_revision_id = Some(views.revision.revision_id);
+    studio.generate(request, vec![encode(&knight())]);
+    let prompt = &studio.sent()[0].prompt;
+    assert!(
+        prompt.contains("reference silhouette is 30 of 32 pixels tall"),
+        "{prompt}"
     );
 }
 

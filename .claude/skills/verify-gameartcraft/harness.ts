@@ -22,7 +22,10 @@ import {
   trackApp,
 } from "../../../apps/desktop/tests/close-app";
 import { fakeCodexProvider } from "../../../apps/desktop/tests/fake-codex";
-import { offlineCodexEnvironment } from "../../../apps/desktop/tests/offline-codex-environment";
+import {
+  offlineCodexEnvironment,
+  javascriptCodexEnvironment,
+} from "../../../apps/desktop/tests/offline-codex-environment";
 
 export { test, trackApp } from "../../../apps/desktop/tests/close-app";
 
@@ -59,6 +62,7 @@ export interface Session {
   page: Page;
   /** Scratch root for this run. Removed by `close()` unless it is kept. */
   root: string;
+  providerBin: string;
   /** Empty folder the journey can pick as a project location. */
   projectFolder: string;
   /** Next native open dialog returns `path`. */
@@ -127,50 +131,47 @@ const defaultFakeImage = resolve(
 
 export const scratchRoot = () => mkdtempSync(resolve(tmpdir(), "gac-verify-"));
 
+/** Close the disposable audit session, including an active job or draft. */
+export async function closeAuditApp(app: ElectronApplication, page: Page) {
+  const closing = closeApp(app);
+  const confirm = page
+    .getByRole("alertdialog", { name: "Quit GameArtCraft?" })
+    .getByRole("button", {
+      name: /^(?:Stop jobs and quit|Discard and quit)$/u,
+    });
+  try {
+    await confirm.click({ timeout: 9000 });
+  } catch (error) {
+    if (!page.isClosed() && (await confirm.isVisible().catch(() => false))) {
+      expect.soft(String(error), "Audit quit confirmation failed").toBe("");
+    }
+  }
+  await closing;
+}
+
 export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   const codex = options.codex ?? "offline";
   const root = options.root ?? scratchRoot();
   const projectFolder = resolve(root, "project");
-  const bin = resolve(root, "bin");
   const home = resolve(root, "codex-home");
-  for (const folder of [projectFolder, bin, home]) {
+  for (const folder of [projectFolder, home]) {
     mkdirSync(folder, { recursive: true });
   }
-  const env = offlineCodexEnvironment(bin);
-  if (codex === "fake") {
-    const windows = process.platform === "win32";
-    const script = resolve(bin, windows ? "codex.mjs" : "codex");
-    writeFileSync(
-      script,
-      fakeCodexProvider(home, options.fakeImage ?? defaultFakeImage),
-      { mode: 0o755 }
-    );
-    if (windows) {
-      // Windows finds only codex.exe, so the fake replaces the offline probe.
-      const compile = () => {
-        execFileSync(
-          "bun",
-          [
-            "build",
-            "--compile",
-            script,
-            "--outfile",
-            resolve(bin, "codex.exe"),
-          ],
-          { windowsHide: true, timeout: 30_000 }
-        );
-      };
-      try {
-        compile();
-      } catch (error) {
-        // Side by side, bun now and then can't size the file it just made.
-        if (!String(error).includes("ftruncate")) {
-          throw error;
-        }
-        compile();
-      }
-    }
-  }
+  // Windows can still hold the previous probe open across an app restart.
+  // Keep the project and provider history, but never relink a live executable.
+  const bin =
+    process.platform === "win32"
+      ? mkdtempSync(resolve(root, "bin-"))
+      : resolve(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  const env =
+    codex === "fake"
+      ? javascriptCodexEnvironment(
+          bin,
+          home,
+          fakeCodexProvider(home, options.fakeImage ?? defaultFakeImage)
+        )
+      : offlineCodexEnvironment(bin);
   env.CODEX_HOME = home;
   const userData = `--user-data-dir=${resolve(root, "user-data")}`;
 
@@ -223,6 +224,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
     app,
     page,
     root,
+    providerBin: bin,
     projectFolder,
     pickPath: async (path) => {
       await app.evaluate(({ dialog }, filePath) => {
@@ -361,7 +363,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
     },
     close: async ({ keepRoot = false } = {}) => {
       try {
-        await closeApp(app);
+        await (keepRoot ? closeApp(app) : closeAuditApp(app, page));
       } finally {
         if (!keepRoot) {
           rmSync(root, { recursive: true, force: true });
@@ -369,24 +371,6 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
       }
     },
   };
-}
-
-/** Close the disposable audit session, including an active job or draft. */
-export async function closeAuditApp(app: ElectronApplication, page: Page) {
-  const closing = closeApp(app);
-  const confirm = page
-    .getByRole("alertdialog", { name: "Quit GameArtCraft?" })
-    .getByRole("button", {
-      name: /^(?:Stop jobs and quit|Discard and quit)$/u,
-    });
-  try {
-    await confirm.click({ timeout: 9000 });
-  } catch (error) {
-    if (!page.isClosed() && (await confirm.isVisible().catch(() => false))) {
-      expect.soft(String(error), "Audit quit confirmation failed").toBe("");
-    }
-  }
-  await closing;
 }
 
 /**

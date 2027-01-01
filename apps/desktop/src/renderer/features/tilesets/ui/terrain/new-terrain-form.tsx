@@ -214,7 +214,7 @@ export function NewTerrainSubmit({ model }: { model: NewTerrainModel }) {
         Build 32 tiles
       </Button>
       <p id={noteId}>
-        {blocked ?? "Made on this Mac, works offline. Nothing is sent."}
+        {blocked ?? "Made on this device, works offline. Nothing is sent."}
       </p>
     </footer>
   );

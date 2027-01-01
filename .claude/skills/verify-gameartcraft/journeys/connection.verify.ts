@@ -47,6 +47,10 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     await s.pickPath(resolve(s.root, "missing-codex"));
     await activate(choose);
     await expect(status.getByText("Not found", { exact: true })).toBeVisible();
+    if (process.platform === "win32") {
+      await expect(status).toContainText("codex.exe");
+      await expect(status).not.toContainText(/Finder|Dock/u);
+    }
     await expect(
       status.getByRole("button", { name: "Choose Codex executable…" })
     ).toBeEnabled();
@@ -70,7 +74,10 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     await expect(workspaceEntry).toBeFocused();
     await activate(workspaceEntry);
 
-    const executable = resolve(s.root, "bin/codex");
+    const executable = resolve(
+      s.providerBin,
+      process.platform === "win32" ? "codex.exe" : "codex"
+    );
     await s.pickPath(executable);
     await activate(
       status.getByRole("button", { name: "Choose Codex executable…" })
@@ -80,6 +87,12 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
       name: "Connection details",
     });
     await expect(diagnostics.getByText(/0\.174\.0/u).first()).toBeVisible();
+    if (process.platform === "win32") {
+      const selected = `& '${executable.replaceAll("'", "''")}'`;
+      await expect(connection.locator(".connection-command code")).toHaveText(
+        `PS> ${selected} logout; if ($?) { ${selected} login }`
+      );
+    }
     await s.capture("selected-cli-diagnosed");
 
     await activate(backToGenerate);

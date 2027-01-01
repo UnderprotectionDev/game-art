@@ -171,7 +171,7 @@ fn text(intent: &VfxIntent, prompt: &str, size: u32, background: &str) -> Vec<St
         intent.frames
     ));
     text.push(format!(
-        "Pixel art {} for {size} x {size} pixel frames. Equal square cells side by side, with the whole effect and its glow inside each cell. No text, grid lines or characters.",
+        "Pixel art {} for {size} x {size} pixel frames. Use equal square cells side by side. Center each frame in its cell. Leave the outer 10% of each cell empty on all four sides, even at peak brightness. Fade the glow completely before this margin so adjacent frames never touch. No text, grid lines or characters.",
         intent.effect.subject()
     ));
     text.push("Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.".into());
@@ -223,6 +223,7 @@ pub(crate) fn generated_effect(
     let sheet = prepare_sheet(
         &source,
         artifact.intent.frames,
+        artifact.intent.plays,
         artifact.size,
         &own_colours,
         fallback_background,

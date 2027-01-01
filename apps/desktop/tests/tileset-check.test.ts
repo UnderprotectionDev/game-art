@@ -44,13 +44,13 @@ describe("set check", () => {
           tile: 14,
           fillable: true,
           reason:
-            "Walls open on the left need it. Tiles 1 and 16 each hold half of it, so this Mac can put it together.",
+            "Walls open on the left need it. Tiles 1 and 16 each hold half of it, so this device can put it together.",
         },
       ],
     });
   });
 
-  it("says when this Mac can't put a tile together", () => {
+  it("says when this device can't put a tile together", () => {
     const check = setCheck(
       {
         ...complete,
@@ -67,7 +67,7 @@ describe("set check", () => {
         {
           fillable: false,
           reason:
-            "Solid ground. No other tile holds the parts it needs, so this Mac can't put it together.",
+            "Solid ground. No other tile holds the parts it needs, so this device can't put it together.",
         },
       ],
     });

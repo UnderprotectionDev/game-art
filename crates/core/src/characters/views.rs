@@ -203,6 +203,8 @@ pub struct CharacterViews {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ViewPreviewMetadata {
+    pub art_height: u32,
+    pub reference_art_height: u32,
     pub result_id: Uuid,
     pub job_id: Uuid,
     pub view: ViewIntent,
@@ -557,7 +559,7 @@ impl ProjectCharacters {
                 .map_err(|_| ViewError::ArtifactUnavailable)?;
             look.ground_row = ground_row(&set, &look);
         }
-        let (png, checks) = prepare(
+        let (png, checks, art_height) = prepare(
             &stored.png,
             &look,
             stored.palette.as_ref(),
@@ -565,6 +567,8 @@ impl ProjectCharacters {
         )?;
         Ok(ViewPreview {
             metadata: ViewPreviewMetadata {
+                art_height,
+                reference_art_height: look.art_height,
                 result_id: stored.result.result_id,
                 job_id: stored.job_id,
                 view: stored.view,

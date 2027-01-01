@@ -86,7 +86,7 @@ function Details({
           )}
           <p className="text-label text-workbench-muted-text leading-[17px]">
             {image
-              ? `Made from ${partCount[roles.length].toLowerCase()} on this Mac`
+              ? `Made from ${partCount[roles.length].toLowerCase()} on this device`
               : "Only your words go to Codex"}
           </p>
         </div>
@@ -116,7 +116,7 @@ function Details({
         </div>
       </section>
       <section className="flex flex-col gap-1.5">
-        <h3 className={headingClass}>Stays on this Mac</h3>
+        <h3 className={headingClass}>Stays on this device</h3>
         <p className="text-label text-workbench-muted-text leading-[18px]">
           {stays(unsent)}
         </p>

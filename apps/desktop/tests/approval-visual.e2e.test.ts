@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -14,14 +13,18 @@ import { resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
-import type { BrowserWindow } from "electron";
 import { z } from "zod";
 
+import {
+  denyFolder,
+  resize,
+} from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
 import { fakeCodexProvider } from "./fake-codex";
+import { holdCoreRequest } from "./hold-core-request";
 import { showJobHistory } from "./jobs-ui-helpers";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
 const art = resolve(
   import.meta.dirname,
@@ -38,16 +41,6 @@ const sprite = (paper: string, local: string) =>
 
 const panel = (page: Page, name = "Approve new Asset") =>
   page.getByRole("dialog", { name });
-
-async function setWindow(app: ElectronApplication, page: Page, width: number) {
-  const browserWindow = await app.browserWindow(page);
-  await browserWindow.evaluate((window: BrowserWindow, size) => {
-    window.setContentSize(size, 900);
-  }, width);
-  await expect
-    .poll(async () => await page.evaluate(() => [innerWidth, innerHeight]))
-    .toEqual([width, 900]);
-}
 
 async function generate(page: Page, prompt: string, count: string) {
   await page.getByRole("tab", { name: "Generate", exact: true }).click();
@@ -187,17 +180,11 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     })
   );
   const keeper = sprite("keeper.png", "knight-32.png");
-  writeFileSync(resolve(bin, "codex"), fakeCodexProvider(home, keeper), {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    fakeCodexProvider(home, keeper)
   );
-  env.PATH = unixProviderPath(bin, env.PATH);
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -219,7 +206,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
   };
   try {
     const page = await app.firstWindow();
-    await setWindow(app, page, 1440);
+    await resize(app, page, [1440, 900]);
     await page
       .getByRole("button", { name: "AI Connection", exact: true })
       .click();
@@ -263,7 +250,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     expect(accessibility.violations).toEqual([]);
     await captureApproval(page, "new-asset");
 
-    await setWindow(app, page, 1100);
+    await resize(app, page, [1100, 900]);
     await expect(
       page.getByRole("navigation", { name: "Generation jobs" })
     ).toBeHidden();
@@ -280,7 +267,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     await page.keyboard.press("Escape");
     await expect(approval).toBeHidden();
     await expect(trigger).toBeFocused();
-    await setWindow(app, page, 1440);
+    await resize(app, page, [1440, 900]);
 
     await openApproval(page);
     await approval.getByLabel("Asset name").fill("   ");
@@ -292,7 +279,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     await expect(approval.getByText("Enter an Asset name.")).toBeVisible();
     await captureApproval(page, "10.2-validation");
     const dirs = readdirSync(assets);
-    chmodSync(root, 0o555);
+    const restoreWrites = denyFolder(root, { mode: 0o555, denied: "(WD,AD)" });
     try {
       await approval.getByLabel("Asset name").fill("Asset test");
       await approval
@@ -302,22 +289,10 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
       expect(readdirSync(assets)).toEqual(dirs);
       await captureApproval(page, "save-failed");
     } finally {
-      chmodSync(root, 0o755);
+      restoreWrites();
     }
 
-    const workerPid = await app.evaluate(
-      ({ app: electronApp }) =>
-        electronApp
-          .getAppMetrics()
-          .find(
-            (entry) =>
-              entry.type === "Utility" && entry.name === "GameArtCraft Core"
-          )?.pid
-    );
-    if (workerPid === undefined) {
-      throw new Error("Core worker not found");
-    }
-    process.kill(workerPid, "SIGSTOP");
+    const release = await holdCoreRequest(page, "/assets/approve");
     try {
       await approval.getByRole("button", { name: "Retry save" }).press("Enter");
       await expect(
@@ -330,7 +305,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
       await expect(approval).toBeVisible();
       await captureApproval(page, "save-pending");
     } finally {
-      process.kill(workerPid, "SIGCONT");
+      await release();
     }
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
     expect(

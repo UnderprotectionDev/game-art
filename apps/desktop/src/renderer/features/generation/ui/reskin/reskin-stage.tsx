@@ -334,7 +334,7 @@ function ReskinImages({
             </h2>
             <p>
               {one
-                ? "The other image stays on this Mac."
+                ? "The other image stays on this device."
                 : "Two images and your description go to Codex."}
             </p>
           </div>

@@ -17,7 +17,7 @@ function unreadText(candidate: UnreadCandidate) {
     default: {
       return {
         title: "Checking the tiles",
-        text: "This Mac cuts and checks them now.",
+        text: "This device cuts and checks them now.",
       };
     }
   }

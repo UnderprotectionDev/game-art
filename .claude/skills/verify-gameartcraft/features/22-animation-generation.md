@@ -1,5 +1,7 @@
 # 22 Animation Clip Generation
 
+For an eligible active character Revision, **Views** opens its direction views from the Motion and clip review sidebars. The saved Walk journey checks that opening Views does not submit another generation request.
+
 The [22.01 and 22.02 journey](../journeys/animation-generation.verify.ts) opens the approved knight project in compiled Electron and exercises Generate → Motion. **Choose Reference** selects a saved Revision. **Walk** and **Custom motion** select how to describe the motion. The **Motion description** field is required for a custom clip. **Palette** uses approved Revision colors by default and accepts a saved project Palette. **Generate Walk · 1 AI request** and **Generate clip · 1 AI request** (the clip **Name** replaces _clip_ when it is set) open the selected Job for review.
 
 **Clip candidate review** shows the Source sheet with cell boundaries, the approved character, ordered **Inspect pose** buttons, **Play clip / Pause clip**, and **Compare loop transition**. The journey opens both review surfaces, verifies four 64 × 64 source poses and eight playback cells, and plays from the last pose across the loop to the first two. It checks the separate Source records, one fake App-server request per clip and unchanged approved Revision bytes.

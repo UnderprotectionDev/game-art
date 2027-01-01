@@ -19,6 +19,10 @@ const emptyEditing = createTanstackQueryUtils({
     vi.fn<
       ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
     >(),
+  previewGridTarget:
+    vi.fn<
+      ContractRouterClient<typeof contract>["editing"]["previewGridTarget"]
+    >(),
   previewPixelGrid: vi
     .fn<ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]>()
     .mockRejectedValue(new Error("Preview unavailable in usage-limit fixture")),

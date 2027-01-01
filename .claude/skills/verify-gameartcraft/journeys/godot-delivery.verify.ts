@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -247,6 +248,69 @@ test("a user chooses the Godot project once and every delivery lands in its fixe
         "gameartcraft/sovalye-knight.png.import",
       ]);
     }
+  } finally {
+    await s.close();
+  }
+});
+
+test("a moved Godot project keeps its PNG path and import settings after reconnecting", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    const game = resolve(s.root, "game");
+    const moved = test.info().outputPath("İkinci Oyun");
+    cpSync(sample, game, { recursive: true });
+    await createProject(s, s.projectFolder);
+    const first = await approveAsset(s, "Knight");
+    let godot = await reviewExport(page, "Knight");
+    await s.pickPath(game);
+    await activate(
+      godot.getByRole("button", { name: "Choose Godot project…" })
+    );
+    await activate(godot.getByRole("button", { name: "Deliver R1 to Godot" }));
+    const panel = page.getByRole("region", { name: "PNG export" });
+    const receipt = panel.getByRole("heading", { name: "Decoded from disk" });
+    await expect(receipt).toBeVisible();
+    await activate(panel.getByRole("button", { name: "Library", exact: true }));
+    const second = await approveCorrection(s, "Knight");
+    expect(second.bytes).not.toEqual(first.bytes);
+    const imported = importWithGodot(s, game);
+    // The Playwright output directory can be on a different volume.
+    cpSync(game, moved, { recursive: true, errorOnExist: true, force: false });
+    renameSync(game, resolve(s.root, "previous-game"));
+    const file = resolve(moved, "gameartcraft/knight.png");
+    const settings = imported ? readFileSync(`${file}.import`) : undefined;
+    godot = await reviewExport(page, "Knight R2");
+    const connection = page.getByRole("status", { name: "Godot connection" });
+    await expect(connection).toHaveText("Godot Unavailable");
+    await expect(connection).toHaveAttribute("title", game);
+    await expect(godot.getByRole("alert")).toBeInViewport();
+    await expect(
+      godot.getByRole("button", { name: "Change…" })
+    ).toBeInViewport();
+    await s.capture("target-missing");
+    await s.pickPath(moved);
+    await activate(godot.getByRole("button", { name: "Change…" }));
+    const redeliver = godot.getByRole("button", {
+      name: "Redeliver R2 to Godot",
+    });
+    await expect(redeliver).toBeEnabled();
+    await expect(connection).toContainText("res:// →");
+    expect(readFileSync(file)).toEqual(first.bytes);
+    await s.capture("reconnected");
+    await activate(redeliver);
+    await expect(receipt).toBeVisible();
+    await expect(
+      panel.getByText("res://gameartcraft/knight.png")
+    ).toBeVisible();
+    expect(readFileSync(file)).toEqual(second.bytes);
+    expect(existsSync(game)).toBe(false);
+    if (settings) {
+      importWithGodot(s, moved);
+      expect(readFileSync(`${file}.import`)).toEqual(settings);
+      expect(importedFiles(moved)).toEqual(["gameartcraft/knight.png.import"]);
+    }
+    await s.capture("moved-redelivery");
   } finally {
     await s.close();
   }

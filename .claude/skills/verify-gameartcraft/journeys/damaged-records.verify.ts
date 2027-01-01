@@ -8,24 +8,33 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { relative, resolve } from "node:path";
+import { relative, resolve, toNamespacedPath } from "node:path";
 
 import { expect } from "@playwright/test";
 
 import { activate, launchApp, resize, test } from "../harness";
 
-/**
- * A project folder with damaged records, for example a copy of a user's
- * project. The journey copies it again, so the given folder is never opened.
- */
-const damagedProject = process.env.GAC_VERIFY_DAMAGED_PROJECT;
+// The default combines the two Revisions from the approval journey with
+// populated-project's records and candidate, deliberately omitting source.png.
+const supplied = process.env.GAC_VERIFY_DAMAGED_PROJECT;
+const damagedProject =
+  supplied ??
+  resolve(
+    import.meta.dirname,
+    "../../../../crates/core/tests/fixtures/damaged-project"
+  );
 const healthyAsset =
-  process.env.GAC_VERIFY_HEALTHY_ASSET ?? /^Asset [0-9a-f]{8}$/u;
+  process.env.GAC_VERIFY_HEALTHY_ASSET ??
+  (supplied === undefined ? "Amber knight R2" : /^Asset [0-9a-f]{8}$/u);
 
 function hashes(root: string) {
   const files = new Map<string, string>();
   const walk = (directory: string) => {
     for (const name of readdirSync(directory)) {
+      // The live writer holds an exclusive lock on Windows.
+      if (directory === root && name === ".gameartcraft.lock") {
+        continue;
+      }
       const path = resolve(directory, name);
       if (statSync(path).isDirectory()) {
         walk(path);
@@ -42,15 +51,11 @@ function hashes(root: string) {
 }
 
 test("a project with damaged records opens, lists them and still edits and exports a healthy Asset", async () => {
-  test.skip(
-    damagedProject === undefined,
-    "Set GAC_VERIFY_DAMAGED_PROJECT to a damaged project folder"
-  );
   const s = await launchApp();
   try {
     const { app, page } = s;
     const folder = resolve(s.root, "damaged-project");
-    cpSync(damagedProject ?? "", folder, { recursive: true });
+    cpSync(damagedProject, folder, { recursive: true });
     const before = hashes(folder);
 
     await s.pickPath(folder);
@@ -78,6 +83,11 @@ test("a project with damaged records opens, lists them and still edits and expor
       name: "Built from a damaged record",
     });
     const missingCount = await missing.getByRole("listitem").count();
+    if (supplied === undefined) {
+      expect(count).toBe(2);
+      expect(missingCount).toBe(1);
+      await expect(dependent.getByRole("listitem")).toHaveCount(1);
+    }
     if (missingCount > 0) {
       await expect(
         notice.getByText("Restore the missing PNGs", { exact: false })
@@ -109,7 +119,9 @@ test("a project with damaged records opens, lists them and still edits and expor
       await expect(reveal).toBeInViewport();
       await activate(reveal);
       await expect.poll(() => existsSync(marker)).toBe(true);
-      expect(readFileSync(marker, "utf-8")).toBe(realpathSync(folder));
+      expect(
+        toNamespacedPath(realpathSync(readFileSync(marker, "utf-8")))
+      ).toBe(toNamespacedPath(realpathSync(folder)));
     }
     s.note(
       `${missingCount} missing PNGs and ${await dependent.getByRole("listitem").count()} dependent records.`
@@ -151,7 +163,7 @@ test("a project with damaged records opens, lists them and still edits and expor
     const asset = page.getByRole("button", { name: healthyAsset }).first();
     const assetName =
       (await asset.getAttribute("aria-label")) ?? "Healthy Asset";
-    await activate(asset);
+    await asset.press("Space");
     const active = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
@@ -168,9 +180,10 @@ test("a project with damaged records opens, lists them and still edits and expor
       exact: true,
     });
     await expect(
-      detail.getByText("Codex is off. Enable it in AI Connection.", {
-        exact: true,
-      })
+      detail.getByRole("button", { name: "AI Edit" })
+    ).toBeDisabled();
+    await expect(
+      detail.getByText("Codex is off. Enable it in AI Connection.")
     ).toBeVisible();
     await s.capture("healthy-asset-codex-off");
     await activate(
@@ -178,7 +191,7 @@ test("a project with damaged records opens, lists them and still edits and expor
         .getByRole("navigation", { name: "Breadcrumb" })
         .getByRole("button", { name: "Library", exact: true })
     );
-    await activate(asset);
+    await asset.press("Space");
     await activate(active.getByRole("button", { name: "Edit locally" }));
     const editor = page.getByRole("region", { name: "Image editor" });
     await expect(
@@ -192,13 +205,8 @@ test("a project with damaged records opens, lists them and still edits and expor
       .getByRole("button", { name: "Library", exact: true })
       .click();
     await page.getByRole("button", { name: /^All assets/u }).click();
-    await activate(asset);
-    await activate(
-      page
-        .getByRole("complementary", { name: "Selected result" })
-        .getByRole("article", { name: /^Revision /u })
-        .getByRole("button", { name: "Review export" })
-    );
+    await asset.press("Space");
+    await activate(active.getByRole("button", { name: "Review export" }));
     const receipts = page.getByRole("region", { name: "PNG export" });
     await expect(receipts).toBeVisible();
     const output = resolve(s.root, "healthy-export.png");
@@ -212,6 +220,9 @@ test("a project with damaged records opens, lists them and still edits and expor
     await s.capture("healthy-asset-exported");
     const png = readFileSync(output);
     expect(png.subarray(1, 4).toString()).toBe("PNG");
+    if (supplied === undefined) {
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([64, 64]);
+    }
     copyFileSync(output, test.info().outputPath("healthy-export.png"));
     s.note(
       `${assetName} exported as a ${png.readUInt32BE(16)} × ${png.readUInt32BE(20)} PNG (copy: healthy-export.png).`
@@ -232,15 +243,11 @@ test("a project with damaged records opens, lists them and still edits and expor
 });
 
 test("Library summarizes Previous revisions and Imported PNGs in their own search scopes", async () => {
-  test.skip(
-    damagedProject === undefined,
-    "Set GAC_VERIFY_DAMAGED_PROJECT to the Ember project copy"
-  );
   const s = await launchApp();
   try {
     const { page } = s;
     const folder = resolve(s.root, "library-scope");
-    cpSync(damagedProject ?? "", folder, { recursive: true });
+    cpSync(damagedProject, folder, { recursive: true });
     await s.pickPath(folder);
     await activate(
       page.getByRole("button", { name: "Open project…", exact: true })

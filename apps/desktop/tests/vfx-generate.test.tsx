@@ -533,7 +533,7 @@ describe("Generate an effect", () => {
         .getAttribute("src")
     ).toBe(joined);
     within(dialog).getByText("spell-parts.png · 420 × 96");
-    within(dialog).getByText("Made from three parts on this Mac");
+    within(dialog).getByText("Made from three parts on this device");
     within(dialog).getByText("the same in all 3 requests");
     within(dialog).getByText(
       "Smoke, the snow and cave scenes, and every edit you make later."

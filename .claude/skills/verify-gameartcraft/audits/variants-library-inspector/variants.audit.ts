@@ -17,7 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { _electron as electron, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { unixProviderPath } from "../../../../../apps/desktop/tests/offline-codex-environment";
+import { offlineCodexEnvironment } from "../../../../../apps/desktop/tests/offline-codex-environment";
 import { closeAuditApp, test, trackApp } from "../../harness";
 import { buildLibrary } from "./fixture";
 
@@ -69,17 +69,9 @@ for (const [width, height] of sizes) {
       const bin = resolve(root, "bin");
       mkdirSync(videos);
       mkdirSync(bin);
-      writeFileSync(resolve(bin, "codex"), "#!/bin/sh\nexit 1\n", {
-        mode: 0o755,
-      });
       const folder = resolve(root, "library");
       cpSync(resolve(fixtures, "library"), folder, { recursive: true });
-      const env = Object.fromEntries(
-        Object.entries(process.env).flatMap(([k, v]) =>
-          k !== "ELECTRON_RUN_AS_NODE" && v !== undefined ? [[k, v]] : []
-        )
-      );
-      env.PATH = unixProviderPath(bin, env.PATH);
+      const env = offlineCodexEnvironment(bin);
       env.CODEX_HOME = resolve(root, "codex-home");
       const electronPath: unknown = createRequire(
         resolve(desktop, "package.json")

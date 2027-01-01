@@ -555,7 +555,10 @@ describe("Reference check oRPC commands", () => {
     });
     await expect(
       call(references.answerCheck, answerInput)
-    ).rejects.toMatchObject({ code: "WRITE_FAILED", defined: true });
+    ).rejects.toMatchObject({
+      code: "WRITE_FAILED",
+      defined: true,
+    });
   });
 });
 
@@ -1633,6 +1636,16 @@ describe("Pixel grid oRPC commands", () => {
       call(router.editing.previewPixelGrid, input)
     ).resolves.toStrictEqual(parsed.Ok);
     expect(previewPixelGrid).toHaveBeenCalledWith(gridExamples.coloredInput);
+    const { inputPng: _inputPng, ...target } = parsed.Ok;
+    await expect(
+      call(router.editing.previewGridTarget, input)
+    ).resolves.toStrictEqual(target);
+    previewPixelGrid.mockResolvedValueOnce({ Err: "STALE_PREVIEW" });
+    await expect(
+      call(router.editing.previewGridTarget, input)
+    ).rejects.toMatchObject({
+      code: "STALE_PREVIEW",
+    });
   });
 
   it("rejects a Grid save without the previewed palette", async () => {

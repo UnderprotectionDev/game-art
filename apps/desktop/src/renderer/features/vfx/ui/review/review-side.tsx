@@ -140,12 +140,18 @@ function measuredRows(effect: VfxEffect) {
   const matte = matteColour(effect);
   const { edge: cut, jump } = playbackRows(effect);
   const visible = framesWith(frames, (measure) => measure.visible > 0);
+  const fadesOut =
+    effect.plays === "once" &&
+    visible.length === frames.length - 1 &&
+    frames.at(-1)?.measure.visible === 0;
   const rim = framesWith(frames, (measure) => measure.rim > 0);
   return [
     {
       name: "Visible frames",
-      value: `${visible.length} of ${frames.length}`,
-      fine: visible.length === frames.length,
+      value: fadesOut
+        ? "Fades to clear"
+        : `${visible.length} of ${frames.length}`,
+      fine: fadesOut || visible.length === frames.length,
     },
     cut,
     ...jump,
@@ -210,7 +216,7 @@ function BackgroundNote({
     >
       <b>Codex used a {colourName(background)} background</b>
       <p>
-        It was removed on this Mac and left{" "}
+        It was removed on this device and left{" "}
         {rim.length > 0 ? `a rim in ${frameRange(rim)}.` : "no rim."}
       </p>
     </div>

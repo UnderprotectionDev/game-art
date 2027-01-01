@@ -1,5 +1,5 @@
 import { Switch } from "@gameartcraft/ui/components/switch";
-import { useId } from "react";
+import { useCallback, useId, useState } from "react";
 
 import { wholeWidth } from "../tile-layout";
 import { idleStatus } from "../tileset-models";
@@ -145,12 +145,13 @@ function TextureLayout({
   candidate,
   model,
   view,
+  width,
 }: {
   candidate: TextureCandidate;
   model: TextureReviewModel;
   view: TextureReviewView;
+  width: number;
 }) {
-  const width = shownWidth(view.layout, model.size.width);
   const sideways = model.repeats === "sideways";
   if (view.layout === "fill") {
     return (
@@ -482,7 +483,7 @@ function SeamInspector({
         </section>
         {made && undo && good && (
           <InspectorSection
-            title="Changed on this Mac"
+            title="Changed on this device"
             className="tilesets-made"
           >
             <p>Started from {made.from}, which stays as it was.</p>
@@ -527,6 +528,22 @@ export function TextureReview({
   ) => void;
   onProgress?: () => void;
 }) {
+  // Keep both 3 × 3 previews in view. The repeated bitmap and the zoom
+  // label need the same integer scale, which CSS alone cannot supply.
+  const [compact, setCompact] = useState(false);
+  const measure = useCallback((node: HTMLElement | null) => {
+    let observer: ResizeObserver | undefined;
+    if (node && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(([entry]) => {
+        const { width } = entry.contentRect;
+        setCompact(width >= 408 && width < 784);
+      });
+      observer.observe(node);
+    }
+    return () => {
+      observer?.disconnect();
+    };
+  }, []);
   const present = model.slots.filter((slot) => "id" in slot);
   const candidates = present.filter((slot) => slot.state === "ready");
   const candidate =
@@ -553,13 +570,23 @@ export function TextureReview({
       : openCard(slot)
   );
   const { width } = model.size;
-  const zoom = zoomText(
-    (compare ? comparedWidth : shownWidth)(view.layout, width),
+  const pair =
+    compact &&
+    !compare &&
+    view.layout === "three" &&
+    comparedWidth(view.layout, width) <= 64;
+  const shown = (compare || pair ? comparedWidth : shownWidth)(
+    view.layout,
     width
   );
+  const zoom = zoomText(shown, width);
   return (
     <div className="tilesets-review-screen">
-      <section className="tilesets-review" aria-label={`Review ${model.name}`}>
+      <section
+        ref={measure}
+        className="tilesets-review"
+        aria-label={`Review ${model.name}`}
+      >
         <ReviewHeader
           trail={`Tilesets › ${model.name} · ${present.length} of ${model.slots.length} candidates ready`}
           title={
@@ -579,10 +606,19 @@ export function TextureReview({
         {!compare && candidate.state !== "ready" ? (
           <UnreadStage candidate={candidate} kind="texture" />
         ) : (
-          <div className="tilesets-stage" data-kind="texture">
+          <div
+            className="tilesets-stage"
+            data-kind="texture"
+            data-pair={pair || undefined}
+          >
             <StageHeader view={view} zoom={zoom} onView={onView} />
             {candidate.state === "ready" && !compare ? (
-              <TextureLayout candidate={candidate} model={model} view={view} />
+              <TextureLayout
+                candidate={candidate}
+                model={model}
+                view={view}
+                width={shown}
+              />
             ) : (
               <CompareTextures
                 model={{ ...model, selectedId: candidate.id }}

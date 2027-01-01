@@ -2,7 +2,7 @@ use super::{
     catalog::{Catalog, SavedClip},
     model::{ClipError, ClipRevisionId, ClipTarget, ClipTrack},
     picture::{MAX_PICTURES, Pictures},
-    session::{read_poses, revision_id},
+    session::{read_clip_poses, revision_id},
     state::ClipState,
     track::track,
 };
@@ -88,7 +88,7 @@ impl ApprovedSheet {
         };
         let poses = project_files::read_revision_pictures(&project.project.folder, revision)
             .map_err(|_| ClipError::ClipUnavailable)?;
-        let pictures = read_poses(poses)?;
+        let pictures = read_clip_poses(poses, revision.origin.reference_revision_id.is_none())?;
         let track = track(&revision.state, &pictures, Some(revision_id(revision)));
         let raster = Raster::pack(&revision.state, &pictures, &track, check_open)?;
         check_open()?;

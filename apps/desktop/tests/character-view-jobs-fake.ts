@@ -174,6 +174,8 @@ export function fakeViews({
           view: job.request.view ?? fail("ARTIFACT_UNAVAILABLE"),
           completed: true,
           sha256: "b".repeat(64),
+          artHeight: 47,
+          referenceArtHeight: 54,
           checks: {
             size: { width: 64, height: 64 },
             colors: 12,

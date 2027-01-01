@@ -55,7 +55,7 @@ export function terrainFault(
   if (storage !== undefined) {
     return {
       detail: "the disk is full",
-      text: "All 32 tiles were made, but this Mac ran out of space while saving them. Free some space, then try again.",
+      text: "All 32 tiles were made, but this device ran out of space while saving them. Free some space, then try again.",
       storage,
       sources: false,
     };

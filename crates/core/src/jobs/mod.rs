@@ -880,7 +880,8 @@ impl AttemptRequest {
                 .settings
                 .and_then(|settings| settings.target_size)
                 .map_or(0, |size| size.width);
-            prompt.push_str(&format!("\n\n{}", view.direction(size)));
+            let reference = self.reference.as_ref().map(|item| item.bytes.as_slice());
+            prompt.push_str(&format!("\n\n{}", view.direction(size, reference)));
         } else if let Some(settings) = self.settings {
             let direction = self
                 .ui_kit
@@ -915,7 +916,13 @@ impl AttemptRequest {
             prompt.push_str(&format!("\n\n{}", self.prompt));
         }
         if let Some(intent) = &self.ui_kit {
-            intent.append_direction(&mut prompt);
+            intent.append_direction(
+                &mut prompt,
+                self.reference
+                    .as_ref()
+                    .map(|reference| reference.bytes.as_slice()),
+                self.settings.and_then(|settings| settings.target_size),
+            );
         }
         prompt
     }

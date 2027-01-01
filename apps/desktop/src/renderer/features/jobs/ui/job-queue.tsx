@@ -396,6 +396,7 @@ export function JobQueue({
           openJob={reviewJob}
           openConnection={openConnection}
           openReference={openReference}
+          openViews={openViews}
           usageError={usageError}
           journalUnavailable={journal.unavailable}
           renderStage={(draft, accepted) => (
@@ -432,8 +433,8 @@ export function JobQueue({
           </output>
         )}
         <JobsWorkspace
-          active={view === "jobs"}
           ctx={{
+            active: view === "jobs",
             jobs,
             referenceReview,
             tilesets,

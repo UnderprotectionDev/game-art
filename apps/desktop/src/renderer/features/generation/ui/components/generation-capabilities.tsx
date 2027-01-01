@@ -123,7 +123,6 @@ export function GenerationCapabilities({
   return (
     <Popover>
       <PopoverTrigger
-        aria-label="Capability details"
         render={
           <Button type="button" variant="ghost" className="composer-link" />
         }
@@ -183,7 +182,7 @@ export function GenerationCapabilities({
           </ul>
         </section>
         <section>
-          <h3>Done on this Mac after it comes back</h3>
+          <h3>Done on this device after it comes back</h3>
           <ul>
             <CapabilityRow detail="local target">
               Target Size · {dimensions(settings.targetSize)}
@@ -219,7 +218,7 @@ export function GenerationCapabilities({
         </section>
         {pictures && (pictures.stays.length > 0 || profileReference) && (
           <section>
-            <h3>Stays on this Mac</h3>
+            <h3>Stays on this device</h3>
             <ul>
               <PictureRows pictures={pictures.stays} active={false} />
               {profileReference && (

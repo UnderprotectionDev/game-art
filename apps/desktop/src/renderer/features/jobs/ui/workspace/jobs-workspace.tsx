@@ -811,7 +811,6 @@ function renderOwnSurface(
 }
 
 export function JobsWorkspace({
-  active,
   ctx: baseCtx,
   listing,
   usage,
@@ -823,7 +822,6 @@ export function JobsWorkspace({
   openReference,
   listingState,
 }: {
-  active: boolean;
   ctx: JobsContext;
   listing: GenerationJob[] | undefined;
   usage: UsageLimit | undefined;
@@ -836,6 +834,7 @@ export function JobsWorkspace({
   openReference?: (id: string) => void;
   listingState: ListingState;
 }) {
+  const { active } = baseCtx;
   const store = useCreateStore<WorkspaceState>(initialState);
   const state = useSelector(store);
   // Moving anywhere else drops a pending request to open an approval panel.

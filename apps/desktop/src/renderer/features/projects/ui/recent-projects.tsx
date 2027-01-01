@@ -84,10 +84,11 @@ export function RecentProjectList({
                 <FolderXIcon aria-hidden="true" />
               )}
               <span>
-                <strong title={name}>{name}</strong>
-                <small title={folder}>
-                  {available ? formatPath(folder, 44) : "Folder not found"}
-                </small>
+                <strong title={name}>
+                  <span className="truncate">{name}</span>
+                  {!available && <span> · Folder not found</span>}
+                </strong>
+                <small title={folder}>{formatPath(folder, 40)}</small>
               </span>
             </Button>
             <Button
@@ -95,6 +96,7 @@ export function RecentProjectList({
               size="icon-sm"
               className="recent-project-forget"
               aria-label={`Remove ${name} from recent projects`}
+              aria-description={folder}
               title="Remove from this list. The folder stays."
               disabled={disabled}
               onClick={() => {

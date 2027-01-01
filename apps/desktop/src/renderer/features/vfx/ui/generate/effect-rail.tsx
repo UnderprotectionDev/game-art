@@ -237,7 +237,7 @@ export function EffectRail({
               <PopoverTitle>Background</PopoverTitle>
               <PopoverDescription>
                 {fallbackText(fallback, sentParts(draft).length)} That colour is
-                taken out on this Mac.
+                taken out on this device.
               </PopoverDescription>
             </PopoverContent>
           </Popover>

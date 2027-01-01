@@ -1,28 +1,29 @@
-#![cfg(unix)]
-
 use gameartcraft_core::projects::{DamageReason, ProjectError, Projects};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 /// Damaged records left out at open, as (record path, reason).
-fn damaged(projects: &mut Projects, folder: &Path) -> Vec<(String, DamageReason)> {
+fn damaged(projects: &mut Projects, folder: &Path) -> Vec<(PathBuf, DamageReason)> {
     let project = projects.open(folder).unwrap();
     projects.close();
     project
         .damaged_records
         .into_iter()
-        .map(|record| (record.record_path.display().to_string(), record.reason))
+        .map(|record| (record.record_path, record.reason))
         .collect()
 }
 
 const SOURCE: &str = "assets/knight/source.generation.json";
 const CANDIDATE: &str = "assets/knight/candidate.generation.json";
 
-fn candidate_only(reason: DamageReason) -> Vec<(String, DamageReason)> {
+fn candidate_only(reason: DamageReason) -> Vec<(PathBuf, DamageReason)> {
     vec![(CANDIDATE.into(), reason)]
 }
 
 /// An unreadable Source record hides the Candidate built on its PNG too.
-fn source_and_candidate() -> Vec<(String, DamageReason)> {
+fn source_and_candidate() -> Vec<(PathBuf, DamageReason)> {
     vec![
         (CANDIDATE.into(), DamageReason::BrokenLineage),
         (SOURCE.into(), DamageReason::InvalidRecord),
@@ -90,20 +91,20 @@ fn recovers_generation_records_from_a_populated_project_without_a_catalog() {
     assert_eq!(first.id.to_string(), "11111111-1111-4111-8111-111111111111");
     assert_eq!(first.generation_records.len(), 2);
     assert_eq!(
-        first.generation_records[0].image_path.to_str(),
-        Some("assets/knight/candidate.png")
+        first.generation_records[0].image_path,
+        Path::new("assets/knight/candidate.png")
     );
     assert_eq!(
-        first.generation_records[0].record_path.to_str(),
-        Some("assets/knight/candidate.generation.json")
+        first.generation_records[0].record_path,
+        Path::new("assets/knight/candidate.generation.json")
     );
     assert_eq!(
         first.generation_records[0].result_id.to_string(),
         "77777777-7777-4777-8777-777777777777"
     );
     assert_eq!(
-        first.generation_records[1].image_path.to_str(),
-        Some("assets/knight/source.png")
+        first.generation_records[1].image_path,
+        Path::new("assets/knight/source.png")
     );
     projects.close();
     fs::remove_file(folder.join("catalog.sqlite")).unwrap();
@@ -367,6 +368,7 @@ fn creation_leaves_out_an_invalid_existing_record_without_changing_it() {
     assert_eq!(fs::read(path).unwrap(), b"invalid record");
 }
 
+#[cfg(unix)]
 #[test]
 fn readable_but_nonwritable_folder_cannot_be_opened_as_writer() {
     use std::os::unix::fs::PermissionsExt;

@@ -453,21 +453,20 @@ function RailDetails({
     );
   }
   return (
-    <>
-      <PrepareRail
-        entry={props.entry}
-        name={assetDisplayName(props.entry)}
-        frame={media.frame}
-        preparation={media.preparation}
-        revision={media.revision}
-        revisions={revisions}
-        onRevision={onRevision}
-        writing={flow.writing}
-        error={flow.error}
-        verificationFailed={flow.verificationFailed}
-        busy={flow.busy}
-        onRetry={media.problem ? media.retry : undefined}
-      />
+    <PrepareRail
+      entry={props.entry}
+      name={assetDisplayName(props.entry)}
+      frame={media.frame}
+      preparation={media.preparation}
+      revision={media.revision}
+      revisions={revisions}
+      onRevision={onRevision}
+      writing={flow.writing}
+      error={flow.error}
+      verificationFailed={flow.verificationFailed}
+      busy={flow.busy}
+      onRetry={media.problem ? media.retry : undefined}
+    >
       <GodotDeliverySection
         orpc={props.orpc}
         input={{
@@ -484,7 +483,7 @@ function RailDetails({
           flow.navigate({ kind: "receipt", exportId });
         }}
       />
-    </>
+    </PrepareRail>
   );
 }
 

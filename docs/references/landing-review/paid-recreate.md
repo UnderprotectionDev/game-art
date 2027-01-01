@@ -9,7 +9,7 @@ Amaç: kapalı kaynaklı bileşenlerin görünüş ve davranışını canlı say
 - Kokonut UI Pro tanıtım sayfaları (`kokonutui.com/docs/pro` ve `kokonutui.com/docs/backgrounds/dither-reveal-hero`) yalnızca **statik WebP** gösteriyor (kilitli, "Unlock with Pro"). Canlı demolar ücretsiz ve girişsiz olarak `kokonutui.pro/docs/components/...` ve `kokonutui.pro/preview/...` adreslerinde açık. Kokonut maddeleri bu canlı adreslerden ölçüldü.
 - Hiçbir sayfa girişin arkasında kalmadı. Çalışmayan veya erişilemeyen sayfa yok. Ayrıntılı kısıtlar ilgili maddede.
 
-Ekran görüntüsü dizin kökü: [`shots/paid/`](shots/paid/). Kare dizileri (`*-sheet.png`) soldan sağa, yukarıdan aşağıya zaman sırasıdır.
+Ekran görüntüleri depoda bulunmuyor. Aşağıdaki yollar inceleme sırasındaki yerel dizine aittir. `shots/paid/`. Kare dizileri (`*-sheet.png`) soldan sağa, yukarıdan aşağıya zaman sırasıdır.
 
 ## Özet tablo
 
@@ -35,7 +35,7 @@ Ekran görüntüsü dizin kökü: [`shots/paid/`](shots/paid/). Kare dizileri (`
 ## 1. Fleet şablonu: cümle, paralel şeritlere dağılıyor
 
 Sayfa: <https://fleet-template-omega.vercel.app/> (Next.js, canvas yok, 46 SVG, GSAP yok).
-Ekran görüntüleri: [yükleme](shots/paid/fleet/00-load.png), [kare dizisi](shots/paid/fleet/f-sheet.png), [bitmiş hâl](shots/paid/fleet/end-state.png).
+Ekran görüntüleri: yükleme (`shots/paid/fleet/00-load.png`), kare dizisi (`shots/paid/fleet/f-sheet.png`), bitmiş hâl (`shots/paid/fleet/end-state.png`).
 
 **Ne yapıyor.** Hero'nun altında yuvarlak köşeli büyük kart var. Üstte tek bir cümle yazı makinesi gibi karakter karakter yazılıyor (imleç çizgisi görünür, sağda `0:00` sayacı). Cümlenin dört parçası, sırayla, 2 px kalınlığında renkli alt çizgi alıyor (`under €600` pembe, `Fly after 6pm Friday` mavi, `a hotel near Ribeira with a bath` yeşil, `dinner Saturday where locals go` turuncu). Her çizgi rengi, kartın altındaki dört şerit başlığının noktasıyla aynı. Yazım bitince dört dikey şerit (Flights / Stays / Dinner / Checker) **aynı anda** çalışmaya başlıyor:
 
@@ -64,7 +64,7 @@ Ekran görüntüleri: [yükleme](shots/paid/fleet/00-load.png), [kare dizisi](sh
 ## 2. Kokonut Agent Flow Hero: düğüm grafiği nabzı
 
 Canlı: <https://kokonutui.pro/docs/components/heroes#agent-flow-hero> (kilitsiz). Tanıtım sayfasındaki ([`kokonutui.com/docs/pro`](https://kokonutui.com/docs/pro)) kart statik WebP, canlı olan yukarıdaki adres.
-Ekran görüntüsü: [kare dizisi](shots/paid/kokonut-agentflow/f-sheet.png).
+Ekran görüntüsü: kare dizisi (`shots/paid/kokonut-agentflow/f-sheet.png`).
 
 **Ne yapıyor.** Üstte büyük başlık ("Agents that show their work."), altında beyaz bir panel: noktalı ızgara zemin (16 px aralıklı, 0.8 px nokta), soldan sağa beş düğüm: *Trigger* → *Plan the response* → üç paralel *Tool* (Search docs, Query CRM, List charges) → *Output*. Üst çubukta `Running 0.03s ... Completed 5.30s`, `Pause`, `Replay`. Altta ayrıntı paneli ve Gantt benzeri *Trace*: her adım için çubuk, dikey bir oynatma kafası sağa kayıyor.
 
@@ -87,7 +87,7 @@ Ekran görüntüsü: [kare dizisi](shots/paid/kokonut-agentflow/f-sheet.png).
 ## 3a. Kokonut Dither Reveal Hero: dither'dan görüntüye
 
 Canlı: <https://kokonutui.pro/docs/components/heroes#dither-reveal-hero>. `kokonutui.com/docs/backgrounds/dither-reveal-hero` sayfası **kilitli ve statik** (peek görseli, `Unlock with Pro`), orada hareket yok.
-Ekran görüntüsü: [kare dizisi](shots/paid/kokonut-dither/f-sheet.png).
+Ekran görüntüsü: kare dizisi (`shots/paid/kokonut-dither/f-sheet.png`).
 
 **Ne yapıyor.** Sol: "Type it. Watch it develop." Sağ: istem kutusu, içinde istem yazı makinesiyle yazılıyor ("A low sun over still water, three folded ridges, ink on paper"). Altında kare bir tuval: görüntü **aynı anda** kaba dither'dan çözülüyor. Alt şeritte `step 24/36 ... done 36/36` sayacı, ilerleme çizgisi ve `seed 48213`.
 
@@ -108,7 +108,7 @@ Kare dizisinden aşamalar:
 ## 3b. Kokonut Image Generation Card: kaba pikselden keskine, ardından dört varyasyon
 
 Canlı: <https://kokonutui.pro/preview/ai/image-generation-card>.
-Ekran görüntüleri: [Generate'e basınca kare dizisi](shots/paid/kokonut-imagegen/g-sheet.png), [bekleme hâli](shots/paid/kokonut-imagegen/f-sheet.png).
+Ekran görüntüleri: Generate'e basınca kare dizisi (`shots/paid/kokonut-imagegen/g-sheet.png`), bekleme hâli (`shots/paid/kokonut-imagegen/f-sheet.png`).
 
 **Ne yapıyor.** Kart: üstte 4:3 görüntü, altında `1152 × 864 · Seed 97621`, dört küçük varyant küçük resmi, istem metni, model seçici (`Flux 1.1 Pro`), oran (`4:3`) ve `Generate` düğmesi. Beklemede hiçbir şey hareket etmiyor. **Tetik: `Generate` tıklaması.**
 
@@ -125,7 +125,7 @@ Tıklamada: düğme `Generating...` oluyor, görüntü anında **düz renkli iri
 ## 4a. Kokonut Collection Feature: renk yolu değişince taslak yeniden boyanıyor
 
 Canlı: <https://kokonutui.pro/preview/feature/collection-feature>.
-Ekran görüntüsü: [renk değişimi kare dizisi](shots/paid/kokonut-collection/c-sheet.png).
+Ekran görüntüsü: renk değişimi kare dizisi (`shots/paid/kokonut-collection/c-sheet.png`).
 
 **Ne yapıyor.** Başlık "Autumn/Winter 26 Collection 04". Üstte filtre sekmeleri (All, Outerwear, Knitwear, Trousers, Accessories), beş karttan oluşan bir hat çizelgesi. Her kart: kod (`AW26-014-CML`), çizgi illüstrasyon (palto, kazak, ceket, pantolon, çanta), ad, fiyat, renk adı, beden ve üç renk noktası. **Bir renk noktasına tıklayınca** illüstrasyonun dolgusu yeni renge geçiyor, kod son eki (`...-CML` → `...-CHR`) ve renk adı (Camel → Charcoal) değişiyor, seçili noktada halka kayıyor.
 
@@ -142,7 +142,7 @@ Ekran görüntüsü: [renk değişimi kare dizisi](shots/paid/kokonut-collection
 ## 4b. Kokonut Kinetic Type Hero: harfler imleçten kaçıyor
 
 Canlı: <https://kokonutui.pro/preview/hero/kinetic-type-hero>.
-Ekran görüntüleri: [giriş](shots/paid/kokonut-kinetic/in-sheet.png), [imleç etkisi](shots/paid/kokonut-kinetic/hover-sheet.png).
+Ekran görüntüleri: giriş (`shots/paid/kokonut-kinetic/in-sheet.png`), imleç etkisi (`shots/paid/kokonut-kinetic/hover-sheet.png`).
 
 **Ne yapıyor.** Kenardan kenara dev başlık ("Make it unmistakable."). Yüklemede harfler **aşağıdan yukarı** kayarak ve opaklık artarak **soldan sağa dalga** hâlinde yerine oturuyor (ilk kareler boş, ~300-800 ms'de tamam). İmleç başlığın üstüne gelince, imlecin yakınındaki harfler **skewX ile yana eğiliyor** ("kaçıyor") ve uzaklaşınca yumuşakça düzeliyor.
 
@@ -157,7 +157,7 @@ Ekran görüntüleri: [giriş](shots/paid/kokonut-kinetic/in-sheet.png), [imleç
 ## 5. Aceternity Disintegrating Gallery: piksellerin parçalanması
 
 Canlı: <https://ui.aceternity.com/interactions/disintegrating-gallery> (önizleme girişsiz açık, kod sekmesi kilitli).
-Ekran görüntüleri: [yükleme](shots/paid/aceternity/00-load.png), [bekleme kayması](shots/paid/aceternity/idle-sheet.png), [sürükleme](shots/paid/aceternity/drag-sheet.png), [sürükleme sonrası](shots/paid/aceternity/after.png).
+Ekran görüntüleri: yükleme (`shots/paid/aceternity/00-load.png`), bekleme kayması (`shots/paid/aceternity/idle-sheet.png`), sürükleme (`shots/paid/aceternity/drag-sheet.png`), sürükleme sonrası (`shots/paid/aceternity/after.png`).
 
 **Ne yapıyor.** Yan yana üç resim şeridi, **tek bir canvas** içinde (774×510, çözünürlük 1×). Şerit kendiliğinden yavaşça kayıyor (~40-60 px/sn). Ekranın **kenarlarına** yaklaşan bölüm **kare karelere** ayrışıyor: kenara yakın kareler küçük, dağınık, kısmi saydam ve yatay yönde sürüklenerek uçuyor, ortada resim bütün. Tersi kenardan geri girerken kareler toplanıp birleşiyor. Sürükleyince (fare basılı + yatay hareket) kayma hızlanıyor, parçalanma daha agresif, bırakınca ~0.8 sn'de yavaşlayıp otomatik kaymaya dönüyor. Kareler birkaç boyutta (≈ 6-16 px), bazı kareler rengi çevresinden ayrı (parıltılı) ve bir kısmı kesinlikle saydam.
 
@@ -173,7 +173,7 @@ Ekran görüntüleri: [yükleme](shots/paid/aceternity/00-load.png), [bekleme ka
 ## 6. ReactBits Pro Stipple Type: noktalarla yazı
 
 Sayfa: <https://pro.reactbits.dev/docs/components/stipple-type>. Önizleme `iframe` içinde tek canvas (1094×520). Giriş gerekmedi.
-Ekran görüntüleri: [bekleme](shots/paid/stipple/00-load.png), [dinlenme hâli](shots/paid/stipple/rest.png), [sürükleme](shots/paid/stipple/stir-sheet.png), [yakın plan](shots/paid/stipple/stir-zoom.png), [sürükleme sonrası](shots/paid/stipple/settle.png).
+Ekran görüntüleri: bekleme (`shots/paid/stipple/00-load.png`), dinlenme hâli (`shots/paid/stipple/rest.png`), sürükleme (`shots/paid/stipple/stir-sheet.png`), yakın plan (`shots/paid/stipple/stir-zoom.png`), sürükleme sonrası (`shots/paid/stipple/settle.png`).
 
 **Ne yapıyor.** Sayfanın kendi açıklaması: "A marbled-ink headline that swirls and breaks into stipple as you stir it". Karanlık zeminde "Made by hand" harfleri **mermer mürekkep** dokusuyla dolu (beyaz zemin, siyah akışkan damarlar). İmleç/sürükleme harf içindeki dokuyu **karıştırıyor** (damarlar çevriliyor). Karıştırılan yerlerde doku dağılıp **noktalı (stipple) benek** görünümüne geçiyor. Bırakınca ~birkaç sn'de yeniden sakinleşiyor.
 
@@ -191,7 +191,7 @@ Ekran görüntüleri: [bekleme](shots/paid/stipple/00-load.png), [dinlenme hâli
 ## 7. ReactBits Pro 8-bit şablonu: piksel düğmeler ve piksel alev CTA
 
 Sayfa: <https://rbp-8-bit-template.vercel.app/> (Next.js, Geist + Geist Mono, giriş yok).
-Ekran görüntüleri: [yükleme](shots/paid/8bit/00-load.png), [hero piksel bloklar](shots/paid/8bit/hero-sheet.png), [alevli CTA](shots/paid/8bit/cta-sheet.png).
+Ekran görüntüleri: yükleme (`shots/paid/8bit/00-load.png`), hero piksel bloklar (`shots/paid/8bit/hero-sheet.png`), alevli CTA (`shots/paid/8bit/cta-sheet.png`).
 
 **Ne yapıyor.**
 - **Piksel düğmeler.** Düğme köşeleri yuvarlak değil, **basamaklı (çentikli) 1-2 pikselli kesik**: `Start for free` siyah dolgu, `Watch the demo` ve `Book a demo` beyaz dolgu + açık gri çentikli kenar. Yazı normal sans. Hover davranışı sayfada ek bir şey göstermedi (ince).
@@ -216,7 +216,7 @@ Ekran görüntüleri: [yükleme](shots/paid/8bit/00-load.png), [hero piksel blok
 ## 8. ReactBits Pro Imageworks: tek render, varyant ızgarasına çoğalıyor
 
 Sayfa: <https://rbp-imageworks-template.vercel.app/> (Lenis ile yumuşak kaydırma, Geist + Instrument Serif, GSAP/ScrollTrigger tespit edilmedi).
-Ekran görüntüleri: [yükleme](shots/paid/imageworks/00-load.png), [giriş + tek görüntü büyümesi](shots/paid/imageworks/q-sheet.png), [çoğalma + seçme](shots/paid/imageworks/m-sheet.png).
+Ekran görüntüleri: yükleme (`shots/paid/imageworks/00-load.png`), giriş + tek görüntü büyümesi (`shots/paid/imageworks/q-sheet.png`), çoğalma + seçme (`shots/paid/imageworks/m-sheet.png`).
 
 **Ne yapıyor.** Tamamen **kaydırmayla sürülen** (scrub) tek bir sabitlenmiş sahne (yaklaşık 2000-3000 px kaydırma boyunca):
 1. İstem metni ("Launch hero. One glass form, lit soft, floating...") kelime kelime **koyulaşıyor** (gri → siyah), kaydırdıkça.
@@ -235,7 +235,7 @@ Ekran görüntüleri: [yükleme](shots/paid/imageworks/00-load.png), [giriş + t
 ## 9. ReactBits Pro Softfocus: pikselli/bulanıktan keskine adımlar
 
 Sayfa: <https://rbp-softfocus-template.vercel.app/> (Lenis, tek canvas hero'da).
-Ekran görüntüleri: [genel akış](shots/paid/softfocus/q-sheet.png), ["From soft to sharp" adımları](shots/paid/softfocus/p-sheet.png), [Describe adımı yakın plan](shots/paid/softfocus/zoom-describe.png).
+Ekran görüntüleri: genel akış (`shots/paid/softfocus/q-sheet.png`), "From soft to sharp" adımları (`shots/paid/softfocus/p-sheet.png`), Describe adımı yakın plan (`shots/paid/softfocus/zoom-describe.png`).
 
 **Ne yapıyor.** "From soft to sharp in three moves" bölümü: solda üç madde (Describe, Direct, Resolve), sağda büyük bir görüntü. Kaydırdıkça etkin madde **gri kutuya** alınıp açılıyor (açıklaması görünüyor), görüntü her adımda keskinleşiyor:
 - *Describe*: görüntü **ağır bulanık** ve üstünde ~8 px aralıklı **nokta ızgarası** (yarı saydam beyaz noktalar). Alt etiket: "Layered mountains at blue hour..." `1 of 3`.
@@ -254,7 +254,7 @@ Bölüm ~1500 px kaydırmaya yayılmış, adım geçişi kaydırmaya bağlı (sa
 ## 10. NyxUI footer blokları: dev ana hatlı wordmark
 
 Sayfa: <https://nyxui.com/blocks/category/footer>. Altı footer bloğu önizlemede açık, **yalnızca Footer 05 dev wordmark içeriyor**; Pro'ya özel görünen ek footer yok (sayfada başka `svg text` yok). Kod sekmesi kilitli ($129 Pro).
-Ekran görüntüleri: [Footer 05](shots/paid/nyx/footer05.png), [sayfa yüklemesi](shots/paid/nyx/00-load.png).
+Ekran görüntüleri: Footer 05 (`shots/paid/nyx/footer05.png`), sayfa yüklemesi (`shots/paid/nyx/00-load.png`).
 
 **Ne yapıyor.** Koyu footer, üstte bağlantı satırı (Docs, Components, ...), telif, tema düğmesi. En altta dev **"NYX UI"** SVG `<text>`: **dolgu yok (`fill: none`)**, 1 px **kesikli** (`stroke-dasharray: 5px 5px`) çizgi, `oklab(0.985 0 0 / 0.15)` (yüzde 15 opak beyaz). `viewBox="0 0 800 120"` içinde 200 px font, bu yüzden harflerin **alt yarısı kırpılıyor** (yaklaşık yarı yükseklik görünür). Font Satoshi. Statik: hesaplanan `animation: none`. Önizlemeler arası kare farkı hover/tema kaynaklı.
 
@@ -262,14 +262,14 @@ Ekran görüntüleri: [Footer 05](shots/paid/nyx/footer05.png), [sayfa yüklemes
 
 **Zorluk: düşük.** **Uyum: 3.** Dev ana hat wordmark footer için doğru dil ama bizim "pixel crispness" için SVG text değil **piksel font/ızgara** gerekir. İlham: alta kırpılmış yarım yükseklik ve %15 opaklık.
 
-**Nasıl uyarlarız.** Wordmark'ı SVG yerine Canvas 2D / CSS ile **piksel ızgarasında** çiz (her harf 5×7 piksel matris, hücre 12 px). Dolgu yok, 1 hücre kalınlığında **kesikli** kenar (nokta nokta). Renk pale #CDD6D1 @ %20 üzerinde #0B1E28, alt %40'ı `overflow: hidden` ile kırpılır. Görünür olunca kenar pikselleri sırayla yanar (GSAP stagger ~700 ms), sonra statik. İsteğe bağlı: Kokonut `wordmark-footer` ([ekran görüntüsü](shots/paid/kokonut-wordmark-footer/shot.png), <https://kokonutui.pro/preview/footer/wordmark-footer>) tam dolgu sans-serif, alttan kırpılmış, ince tek renk. Bu da bir alternatif referans.
+**Nasıl uyarlarız.** Wordmark'ı SVG yerine Canvas 2D / CSS ile **piksel ızgarasında** çiz (her harf 5×7 piksel matris, hücre 12 px). Dolgu yok, 1 hücre kalınlığında **kesikli** kenar (nokta nokta). Renk pale #CDD6D1 @ %20 üzerinde #0B1E28, alt %40'ı `overflow: hidden` ile kırpılır. Görünür olunca kenar pikselleri sırayla yanar (GSAP stagger ~700 ms), sonra statik. İsteğe bağlı: Kokonut `wordmark-footer` (ekran görüntüsü (`shots/paid/kokonut-wordmark-footer/shot.png`), <https://kokonutui.pro/preview/footer/wordmark-footer>) tam dolgu sans-serif, alttan kırpılmış, ince tek renk. Bu da bir alternatif referans.
 
 ---
 
 ## 11. Skiper 76: özellik indeksi
 
 Sayfa: <https://skiper-ui.com/v1/skiper76> ("Apple Feature Block"). Önizleme tam sayfa açık, kod kilitli.
-Ekran görüntüleri: [yükleme](shots/paid/skiper76/00-load.png), [tıklama kareleri](shots/paid/skiper76/c-sheet.png), [kaydırma denemesi](shots/paid/skiper76/w-sheet.png).
+Ekran görüntüleri: yükleme (`shots/paid/skiper76/00-load.png`), tıklama kareleri (`shots/paid/skiper76/c-sheet.png`), kaydırma denemesi (`shots/paid/skiper76/w-sheet.png`).
 
 **Ne yapıyor.** Siyah zeminde ortada telefon görseli, solda yedi **hap şeklinde** madde (Colors, Aluminum Unibody, Vapor Chamber, Ceramic Shield, Immersive Pro Display, Camera Control, Action Button) `+` ikonlu. Bir hapa tıklayınca: hap **yuvarlak köşeli kutuya genişleyip** açıklama metni (kalın başlık + paragraf) gösteriyor (~300 ms, yükseklik otomatik, metin fade-in), **alttaki hapların hepsi aşağı kayıyor**, ve sağdaki görsel **farklı bir parçaya (patlatılmış iç görünüm)** geçiyor (çapraz solma ~300-400 ms). Önceki açık hap kapanıyor (tek seferde yalnız biri açık, akordeon).
 
@@ -286,7 +286,7 @@ Ekran görüntüleri: [yükleme](shots/paid/skiper76/00-load.png), [tıklama kar
 ## 12. Tailark Quartz expandable-features
 
 Sayfa: <https://tailark.com/blocks/quartz/expandable-features> (iki varyant, `iframe`: [view/expandable-features-1](https://tailark.com/view/expandable-features-1?theme=dark), [view/expandable-features-2](https://tailark.com/view/expandable-features-2?theme=dark)). Giriş gerekmedi.
-Ekran görüntüleri: [varyant 2 yükleme](shots/paid/tailark-v2/00-load.png), [varyant 2 kare dizisi](shots/paid/tailark-v2/f-sheet.png), [sayfa yüklemesi](shots/paid/tailark/00-load.png).
+Ekran görüntüleri: varyant 2 yükleme (`shots/paid/tailark-v2/00-load.png`), varyant 2 kare dizisi (`shots/paid/tailark-v2/f-sheet.png`), sayfa yüklemesi (`shots/paid/tailark/00-load.png`).
 
 **Ne yapıyor (varyant 2).** Başlık "Powerful features for modern teams". Altında yan yana iki görsel kart (sol geniş ~2/3, sağ dar ~1/3), her birinin altında ince çizgi, özellik adı ve açıklama. **Otomatik ilerliyor**: etkin kartın altındaki ince çizgi soldan sağa **doluyor** (ilerleme çubuğu, ~6-7 sn), dolunca etkin kart **daralıyor, diğeri genişliyor** (flex-grow takası ~0.5-0.8 sn), açıklama metni etkin olanda parlak, pasifte soluk. Sonra diğerinin çizgisi dolmaya başlıyor ve döngü sürüyor. Varyant 1 aynı mantık, açıklamalar daha uzun metin.
 

@@ -98,7 +98,7 @@ export const beats: Beat[] = [
     narrow: -0.28,
     drop: -0.16,
     title: "Make it yours.",
-    body: "Pour a dye, then pick an outfit. Your owl wears both on the road and in every animation.",
+    body: "Pour a dye, then pick an outfit. Watch your owl change on the road.",
   },
   {
     id: "turns",
@@ -156,7 +156,7 @@ export const beats: Beat[] = [
     side: "left",
     focus: 0.36,
     narrow: -0.48,
-    title: "Nothing gets lost.",
+    title: "Rescue a sprite.",
     body: "Go on, try to lose one. Drag it into the fire.",
   },
   {
@@ -165,8 +165,8 @@ export const beats: Beat[] = [
     side: "right",
     focus: 0.49,
     narrow: 1.3,
-    title: "Approve one. Get seven.",
-    body: "Save the steps you just took as a recipe. The assistant fills in the form; you press start.",
+    title: "Recipe preview.",
+    body: "Preview a planned workflow. Approve one sample, then run the recipe on seven more items.",
   },
   {
     id: "export",
@@ -175,7 +175,7 @@ export const beats: Beat[] = [
     focus: 0.45,
     narrow: 0.1,
     title: "Off to your engine.",
-    body: "Pick a format and watch it arrive.",
+    body: "Explore sample files. JSON and Aseprite export are planned.",
   },
 ];
 

@@ -154,7 +154,7 @@ export function TilesetRail({
   return (
     <nav className="tilesets-rail" aria-label="Tilesets">
       <header>
-        <h2>Tilesets</h2>
+        <h1>Tilesets</h1>
         <TilesetsButton
           size="small"
           disabledReason={

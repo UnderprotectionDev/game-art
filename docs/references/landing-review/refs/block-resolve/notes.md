@@ -2,7 +2,7 @@
 
 Kapalı kaynaklı bileşen, yalnızca davranış referansı. Kod kopyalanmadı, sitelerin JS/CSS kaynağı kaydedilmedi. Her sayı Playwright (Chromium headless, 1440x900, dsf 1) ile ölçüldü. Doğrudan gözlenmeyen her şey "çıkarım" diye işaretli.
 
-Önceki canlı notlar: [paid-recreate.md 3b](../../paid-recreate.md#3b-kokonut-image-generation-card-kaba-pikselden-keskine-ardından-dört-varyasyon) ve [3a](../../paid-recreate.md#3a-kokonut-dither-reveal-hero-dithern-görüntüye).
+Önceki canlı notlar: [paid-recreate.md 3b](../../paid-recreate.md#3b-kokonut-image-generation-card-kaba-pikselden-keskine-ardından-dört-varyasyon) ve [3a](../../paid-recreate.md#3a-kokonut-dither-reveal-hero-ditherdan-görüntüye).
 
 Dosyalar: `kokonut-imagegen-{01-start,02-mid,03-end}.webp`, `kokonut-imagegen-sequence.webp`, `kokonut-imagegen-clip.webm`, `kokonut-dither-{01-start,02-mid,03-end}.webp`, `kokonut-dither-sequence.webp`, `kokonut-dither-clip.webm`.
 

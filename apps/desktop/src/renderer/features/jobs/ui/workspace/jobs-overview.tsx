@@ -1,6 +1,7 @@
 import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { ImagesIcon } from "lucide-react";
+import { useState } from "react";
 
 import {
   jobTitle,
@@ -345,6 +346,31 @@ function jobActivity(entry: RailEntry) {
   return rows;
 }
 
+// Open newest first. While the overview stays open, a completed job must
+// not move the card under the pointer. Keep only the order, never stale slots.
+function useReviewCards(ready: RailEntry[]) {
+  const cards = ready.flatMap((entry) =>
+    entry.counts.unapproved.map((slot) => ({ entry, slot }))
+  );
+  const [order, setOrder] = useState(() => cards.map(({ slot }) => slot.id));
+  const remaining = new Map(cards.map((card) => [card.slot.id, card]));
+  const current: typeof cards = [];
+  for (const id of order) {
+    const card = remaining.get(id);
+    if (card) {
+      current.push(card);
+      remaining.delete(id);
+    }
+  }
+  if (current.length !== order.length || remaining.size > 0) {
+    for (const card of remaining.values()) {
+      current.push(card);
+    }
+    setOrder(current.map(({ slot }) => slot.id));
+  }
+  return current;
+}
+
 export function JobsOverview({
   ctx,
   entries,
@@ -367,10 +393,8 @@ export function JobsOverview({
     0
   );
   const ready = entries.filter(({ counts }) => counts.unapproved.length > 0);
-  const readyCount = ready.reduce(
-    (total, { counts }) => total + counts.unapproved.length,
-    0
-  );
+  const cards = useReviewCards(ready);
+  const readyCount = cards.length;
   const decisions = entries.filter(
     ({ counts }) => counts.failed.length + counts.unknown.length > 0
   );
@@ -415,19 +439,17 @@ export function JobsOverview({
                 </p>
               ) : (
                 <ol className="jobs-ready">
-                  {ready.flatMap((entry) =>
-                    entry.counts.unapproved.map((candidateSlot) => (
-                      <ReadyCard
-                        key={candidateSlot.id}
-                        slot={candidateSlot}
-                        ctx={ctx}
-                        entry={entry}
-                        open={(slot) => {
-                          openSlot(entry.job.id, slot, true);
-                        }}
-                      />
-                    ))
-                  )}
+                  {cards.map(({ entry, slot: candidateSlot }) => (
+                    <ReadyCard
+                      key={candidateSlot.id}
+                      slot={candidateSlot}
+                      ctx={ctx}
+                      entry={entry}
+                      open={(slot) => {
+                        openSlot(entry.job.id, slot, true);
+                      }}
+                    />
+                  ))}
                 </ol>
               )}
             </section>

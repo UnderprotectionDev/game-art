@@ -1,8 +1,9 @@
 import { motionClipOptions, motionReplacement } from "@gameartcraft/contracts";
-import type { GenerationJob } from "@gameartcraft/contracts";
+import type { GenerationJob, Project } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import type { MouseEventHandler } from "react";
 
+import { canHaveViews } from "../../characters/ui/views/views-entry";
 import { jobStartedAt, useElapsed } from "./clip-clock";
 import type { ClipStatus } from "./clip-frame-state";
 import { clipDisplayName } from "./motion-presets";
@@ -68,13 +69,34 @@ function EntryStatus({ status, startedAt }: AnimationRailEntry) {
   return useElapsed(startedAt) ?? status;
 }
 
+export function viewsForReference(
+  records: Project["generationRecords"] | undefined,
+  revisionId: string | undefined,
+  openViews?: (assetId: string) => void
+) {
+  const source =
+    revisionId === undefined
+      ? undefined
+      : records?.find(
+          (entry) => entry.approvedRevision?.revisionId === revisionId
+        );
+  const assetId = source?.approvedRevision?.assetId;
+  return source && assetId !== undefined && openViews && canHaveViews(source)
+    ? () => {
+        openViews(assetId);
+      }
+    : undefined;
+}
+
 /** The character's sections. Only the ones this version delivers open. */
 function CharacterSections({
   count,
   openOverview,
+  openViews,
 }: {
   count: number;
   openOverview?: () => void;
+  openViews?: () => void;
 }) {
   return (
     <nav className="clip-rail-sections" aria-label="Character sections">
@@ -86,9 +108,11 @@ function CharacterSections({
       >
         Overview
       </Button>
-      <Button type="button" variant="ghost" disabled>
-        Views <small>later</small>
-      </Button>
+      {openViews && (
+        <Button type="button" variant="ghost" onClick={openViews}>
+          Views
+        </Button>
+      )}
       <span aria-current="page">
         Animations <small>{count}</small>
       </span>
@@ -118,7 +142,7 @@ export function AnimationRail({
   newAnimation?: MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean;
   /** Clip review shows the character's sections and export around the list. */
-  character?: { openOverview?: () => void };
+  character?: { openOverview?: () => void; openViews?: () => void };
 }) {
   return (
     <aside
@@ -137,6 +161,7 @@ export function AnimationRail({
         <CharacterSections
           count={entries.length}
           openOverview={character.openOverview}
+          openViews={character.openViews}
         />
       )}
       <section className="composer-motion-history" aria-label="Animations">

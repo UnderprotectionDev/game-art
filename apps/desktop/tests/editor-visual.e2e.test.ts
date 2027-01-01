@@ -6,12 +6,13 @@ import { resolve } from "node:path";
 import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { resize } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import { fakeCodexProvider } from "./fake-codex";
 import { openJob } from "./jobs-ui-helpers";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
 /*
  * Paper 06 · Image Editor states produced by the real Electron app at
@@ -117,17 +118,11 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       name: "Ormancı Platformer",
     })
   );
-  writeFileSync(resolve(bin, "codex"), fakeCodexProvider(home, images.knight), {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    fakeCodexProvider(home, images.knight)
   );
-  env.PATH = unixProviderPath(bin, env.PATH);
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -147,6 +142,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
   };
   try {
     const page = await app.firstWindow();
+    await resize(app, page, [1440, 900]);
     await page
       .getByRole("button", { name: "AI Connection", exact: true })
       .click();

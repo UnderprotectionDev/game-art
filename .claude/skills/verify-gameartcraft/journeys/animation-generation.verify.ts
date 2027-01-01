@@ -610,6 +610,14 @@ test("an approved knight yields a Walk and a separately described clip", async (
       await inspectKeyframe(reopened, index, false);
     }
     expect(await readPoses(reopened)).toEqual(after);
+    await activate(
+      s.page
+        .getByRole("navigation", { name: "Character sections" })
+        .getByRole("button", { name: "Views", exact: true })
+    );
+    await expect(
+      s.page.getByRole("heading", { name: "Views", exact: true })
+    ).toBeVisible();
     expect(readFileSync(resolve(root, "codex-home", "count"), "utf-8")).toBe(
       "4"
     );

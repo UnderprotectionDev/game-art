@@ -40,6 +40,10 @@ const emptyEditing = createTanstackQueryUtils({
     vi.fn<
       ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
     >(),
+  previewGridTarget:
+    vi.fn<
+      ContractRouterClient<typeof contract>["editing"]["previewGridTarget"]
+    >(),
   previewPixelGrid:
     vi.fn<
       ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
@@ -626,7 +630,7 @@ describe("Job Queue", () => {
     const { view } = generationQueue();
     render(view(verifiedDiagnosis));
     await screen.findByRole("heading", { name: "Stage" });
-    const details = screen.getByRole("button", { name: "Capability details" });
+    const details = screen.getByRole("button", { name: "What's sent" });
     expect(details).toHaveProperty("ariaExpanded", "false");
     fireEvent.click(details);
     const capabilities = await screen.findByRole("dialog", {
@@ -665,7 +669,7 @@ describe("Job Queue", () => {
     const button = screen.getByRole<HTMLButtonElement>("button", {
       name: /^Generate 4 candidates$/u,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Capability details" }));
+    fireEvent.click(screen.getByRole("button", { name: "What's sent" }));
     const controls = await screen.findByRole("dialog", {
       name: "Before you spend",
     });
@@ -1415,6 +1419,12 @@ describe("Job Queue", () => {
           vi.fn<
             ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
           >(),
+        previewGridTarget:
+          vi.fn<
+            ContractRouterClient<
+              typeof contract
+            >["editing"]["previewGridTarget"]
+          >(),
         previewPixelGrid,
       })
     );
@@ -1611,6 +1621,9 @@ describe("Job Queue", () => {
         screen.getByRole("complementary", { name: "Slot inspector" })
       );
       const facts = inspector.getByRole("list", { name: "Slot facts" });
+      expect(
+        screen.queryAllByRole("button", { name: /S1 saved · interrupted/u })
+      ).toHaveLength(status === "candidateTurnIncomplete" ? 1 : 0);
       expect({
         facts: factValues(facts).slice(0, expected.length),
         lockIntent:

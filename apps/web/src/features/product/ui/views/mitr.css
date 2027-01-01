@@ -1,0 +1,19 @@
+/* Latin subsets of the same faces; declared last, so they load first. */
+@font-face {
+  font-family: Mitr;
+  src: url(/art/fonts/regular-latin.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Mitr;
+  src: url(/art/fonts/medium-latin.woff2) format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Mitr;
+  src: url(/art/fonts/bold-latin.woff2) format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+}

@@ -159,7 +159,7 @@ describe("effect editor", () => {
       await screen.findByRole("button", { name: "Edit the effect" })
     );
     await screen.findByText("The green background came off without a rim.");
-    expect(facts("Prepared on this Mac")).toContain("Green rim left: 0 px");
+    expect(facts("Prepared on this device")).toContain("Green rim left: 0 px");
     press("See it on snow and cave");
     expect(status()).toBe(
       "No frame has a green rimF5 on both grounds · nothing to clean"
@@ -186,7 +186,9 @@ describe("effect editor", () => {
       "Background asked for: transparent",
       "Background received: #00B140",
     ]);
-    expect(facts("Prepared on this Mac")).toContain("Green rim left: 4,294 px");
+    expect(facts("Prepared on this device")).toContain(
+      "Green rim left: 4,294 px"
+    );
     press("Prepared");
     expect(canvas()).toHaveLength(1);
     press("See it on snow and cave");
@@ -469,7 +471,7 @@ describe("effect editor", () => {
     });
     press("Save as new Candidate");
     await screen.findByRole("heading", { name: "C-4060" });
-    expect(status()).toBe("C-4060 savedMade on this Mac · 0 AI requests");
+    expect(status()).toBe("C-4060 savedMade on this device · 0 AI requests");
     expect(facts("Made here")).toStrictEqual([
       "From: C-4050",
       "Opacity: 70%",

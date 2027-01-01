@@ -97,7 +97,9 @@ function libraryClient(
 
 function renderLibrary(
   list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
-  detailActions?: LibraryDetailActions
+  detailActions?: LibraryDetailActions,
+  queries = new QueryClient(),
+  probe?: ReturnType<typeof vi.fn<Client["library"]["catalogNeedsRebuild"]>>
 ) {
   // jsdom does not lay out, so it can't scroll to a card or back to the top.
   // The gallery can be a new element by the time it scrolls.
@@ -108,10 +110,10 @@ function renderLibrary(
     },
     scrollTo: { configurable: true, value: vi.fn<Element["scrollTo"]>() },
   });
-  const client = libraryClient(list);
+  const client = libraryClient(list, probe);
   const library = createLibraryStore();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queries}>
       <PngImport
         library={library}
         assets={client.assets}
@@ -190,6 +192,24 @@ describe("Library gallery", () => {
     cleanup();
     vi.useRealTimers();
     onlineManager.setOnline(true);
+  });
+
+  it("reuses a healthy catalog probe but reads the gallery again on return", async () => {
+    const queries = new QueryClient();
+    const probe = vi
+      .fn<Client["library"]["catalogNeedsRebuild"]>()
+      .mockResolvedValue(false);
+    const list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery);
+    renderLibrary(list, undefined, queries, probe);
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledOnce();
+    });
+    cleanup();
+    renderLibrary(list, undefined, queries, probe);
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+    expect(probe).toHaveBeenCalledOnce();
   });
 
   it("measures only visible shelf labels until All opens the remaining Assets", async () => {

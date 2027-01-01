@@ -41,7 +41,7 @@ export function ReskinFacts({
   return (
     <>
       <section className="composer-section reskin-output-facts">
-        <h3>Output</h3>
+        <h2>Output</h2>
         <ComposerRow label="Clip">
           <strong>{name ?? "Choose a source"}</strong>
         </ComposerRow>
@@ -70,7 +70,7 @@ export function ReskinFacts({
         </ComposerRow>
       </section>
       <section className="composer-section composer-direction">
-        <h3>Art direction</h3>
+        <h2>Art direction</h2>
         <ComposerRow
           label={<label htmlFor="reskin-style-profile">Style Profile</label>}
         >

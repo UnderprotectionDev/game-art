@@ -31,6 +31,7 @@ Library → **All assets** → select the Asset → Revision article → **Revie
 - A written receipt proves the PNG, not the import. Godot imports when its editor has focus, or in the background with **Import Resources When Unfocused**.
 - Godot 4.8 skips a changed file whose whole-second modification time is the same, so a redelivered PNG always gets a later second and can be dated a moment ahead of the clock.
 - Godot 4.8 also lists a folder again only when its whole-second time changes, so each delivery dates `gameartcraft` (and the Godot root when the folder is new) a moment ahead of the clock.
+- When the saved target disappears, **Godot Unavailable** and **Change** stay in view above the empty receipt. Reconnect the moved game, deliver the next Revision and compare the PNG and import settings. To test a volume change, put the Playwright output on a different drive from the temporary project.
 - A Godot project that was moved and chosen again keeps the `res://` path when the PNG there still holds the bytes of one of the Asset's deliveries.
 - The Godot root cannot be the GameArtCraft project folder or lie inside it, and the Project cannot be the `gameartcraft` folder itself.
 - The delivery has an ordinary export receipt, so it is also listed in **Export receipts**.

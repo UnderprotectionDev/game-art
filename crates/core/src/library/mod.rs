@@ -222,7 +222,7 @@ impl IndexedResult<'_> {
                     entry.asset_name.as_deref().unwrap_or_default(),
                     revision.revision_id,
                     entry.result_id,
-                    entry.image_path.display(),
+                    searchable_path(&entry.image_path),
                 );
                 for name in clip_names.get(&asset_id).into_iter().flatten() {
                     search.push('\n');
@@ -260,9 +260,23 @@ impl IndexedResult<'_> {
 }
 
 // These synthetic labels use the same short Result ID as the gallery cards.
+// Project paths are also copied from portable records with forward slashes.
+fn searchable_path(path: &Path) -> std::borrow::Cow<'_, str> {
+    let native = path.to_string_lossy();
+    #[cfg(windows)]
+    if native.contains('\\') {
+        return format!("{native}\n{}", native.replace('\\', "/")).into();
+    }
+    native
+}
+
 fn result_search_text(label: &str, result: &ResultMetadata) -> String {
     let id = result.result_id.to_string();
-    format!("{label} {} {id} {}", &id[..8], result.image_path.display())
+    format!(
+        "{label} {} {id} {}",
+        &id[..8],
+        searchable_path(&result.image_path)
+    )
 }
 
 /// Follow local inputs to the saved AI generation. AI reference edges

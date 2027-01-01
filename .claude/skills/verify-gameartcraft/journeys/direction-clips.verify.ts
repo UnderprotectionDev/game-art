@@ -197,6 +197,7 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await expect(page.getByText("One direction so far")).toBeVisible();
     await s.capture("animations-jump");
     await resize(s.app, page, [760, 550]);
+    await expect(button(page, /^Jump/u)).toBeInViewport({ ratio: 0.99 });
     await s.capture("animations-narrow");
   } finally {
     await s.close();

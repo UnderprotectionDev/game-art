@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 use gameartcraft_core::{
     ActionId,
     assets::{
@@ -14,7 +12,6 @@ use gameartcraft_core::{
 use std::{
     collections::BTreeMap,
     fs,
-    os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -188,6 +185,10 @@ fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         };
         for entry in entries {
             let path = entry.unwrap().path();
+            // Windows denies reads of the live ownership lock, which is not project content.
+            if path == folder.join(".gameartcraft.lock") {
+                continue;
+            }
             if path.is_dir() {
                 pending.push(path);
             } else {
@@ -477,8 +478,10 @@ fn an_interrupted_move_is_undone_when_the_project_opens() {
     assert_eq!(files(&assets_folder), before);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failed_move_leaves_the_project_as_it_was() {
+    use std::os::unix::fs::PermissionsExt;
     let mut setup = Setup::new();
     let import = setup.import();
     let assets_folder = setup.folder.join("assets");
@@ -495,8 +498,10 @@ fn a_failed_move_leaves_the_project_as_it_was() {
     assert_eq!(setup.shown().0.len(), 2);
 }
 
+#[cfg(unix)]
 #[test]
-fn links_and_foreign_files_never_move() {
+fn links_never_move() {
+    use std::os::unix::fs::symlink;
     let mut setup = Setup::new();
     let import = setup.import();
     let directory = setup
@@ -523,8 +528,16 @@ fn links_and_foreign_files_never_move() {
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
     setup.reopen();
     fs::remove_file(setup.folder.join("trash")).unwrap();
+}
 
-    // A restore never replaces what is in its place.
+#[test]
+fn a_restore_never_replaces_foreign_files() {
+    let setup = Setup::new();
+    let import = setup.import();
+    let directory = setup
+        .folder
+        .join("assets")
+        .join(import.result_id.to_string());
     let discarded = setup.discard(&[import.result_id]).unwrap();
     fs::create_dir(&directory).unwrap();
     fs::write(directory.join("notes.txt"), b"mine").unwrap();

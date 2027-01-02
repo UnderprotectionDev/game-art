@@ -535,6 +535,8 @@ fn write_the_teal_walk_project() {
     }
     let draw = |facing, action, preset, picture: &RgbaImage| {
         let mut input = set.action(facing, action, preset, ClipPlays::Loop);
+        let (width, height) = picture.dimensions();
+        input.settings.as_mut().unwrap().target_size = Some(TargetSize { width, height });
         if let Some(Motion::Clip(options)) = &mut input.motion {
             options.frames = 6;
         }

@@ -43,6 +43,15 @@ describe("desktop state", () => {
     rmSync(userData, { recursive: true, force: true });
   });
 
+  it("remembers the chosen Codex across launches while the file exists", () => {
+    const executable = path.join(userData, "codex");
+    writeFileSync(executable, "");
+    createDesktopState(userData).rememberCodexExecutable(executable);
+    expect(createDesktopState(userData).codexExecutable()).toBe(executable);
+    rmSync(executable);
+    expect(createDesktopState(userData).codexExecutable()).toBeUndefined();
+  });
+
   it("keeps the newest eight projects across launches and lists each folder once", () => {
     const state = createDesktopState(userData);
     const projects = Array.from({ length: 9 }, (_, index) =>

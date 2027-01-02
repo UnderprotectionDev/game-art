@@ -110,7 +110,7 @@ export function LeaveDialog() {
           </Button>
           <AlertDialogCancel>Stay here</AlertDialogCancel>
           <Button
-            variant="ghost"
+            variant="secondary"
             disabled={pending !== undefined}
             focusableWhenDisabled
             onClick={() => {

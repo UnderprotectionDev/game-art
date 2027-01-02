@@ -30,6 +30,7 @@ const stateSchema = z.object({
       })
     ),
   window: windowBoundsSchema.optional().catch(undefined),
+  codexExecutable: z.string().min(1).optional().catch(undefined),
 });
 type DesktopState = z.infer<typeof stateSchema>;
 type SavedProject = DesktopState["recentProjects"][number];
@@ -44,8 +45,8 @@ function read(file: string): DesktopState | undefined {
   }
 }
 
-/** Conveniences of this computer, not project data: which folders were opened
- * and where the window was. Losing the file loses nothing else. */
+/** Conveniences of this computer, not project data: which folders were opened,
+ * where the window was and which Codex the user picked. Losing the file loses nothing else. */
 export function createDesktopState(userData: string) {
   const file = path.join(userData, "desktop-state.json");
   let state = read(file) ?? { recentProjects: [] };
@@ -97,6 +98,14 @@ export function createDesktopState(userData: string) {
     },
     onRecentChange(listener: () => void) {
       recentChanged = listener;
+    },
+    /** A Codex that was removed since is left to normal discovery. */
+    codexExecutable: () =>
+      state.codexExecutable !== undefined && existsSync(state.codexExecutable)
+        ? state.codexExecutable
+        : undefined,
+    rememberCodexExecutable(codexExecutable: string) {
+      save((current) => ({ ...current, codexExecutable }));
     },
     windowBounds: () => state.window,
     rememberWindow(window: WindowBounds) {

@@ -1,6 +1,6 @@
 import type { ClipMatch } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { LockIcon } from "lucide-react";
+import { ChevronLeftIcon, LockIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
@@ -235,6 +235,15 @@ export function ClipPaletteMatch({
       >
         <header>
           <div>
+            <Button
+              variant="secondary"
+              size="compact"
+              className="mb-2"
+              onClick={onBack}
+            >
+              <ChevronLeftIcon aria-hidden="true" />
+              Back to {action.toLowerCase()}
+            </Button>
             <small>
               {match === undefined ? clip : `${sourceLabel(match)} · ${clip}`}
             </small>

@@ -326,7 +326,7 @@ function SourceSetup({
                 asset: clip,
               }}
               selected={clip.assetId === draft.frame?.assetId}
-              disabled={disabled}
+              disabled={disabled || target?.data === undefined}
               onSelect={() => {
                 onSource(clip.assetId);
               }}

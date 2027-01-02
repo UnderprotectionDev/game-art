@@ -686,4 +686,25 @@ describe("Generate with a Reference Set", () => {
       screen.getByRole("region", { name: "Character" }).textContent
     ).toContain("Knight");
   });
+
+  it("goes back from a character to all of them and keeps the motion", async () => {
+    const user = userEvent.setup();
+    renderGenerate({ launch: null });
+    await user.click(screen.getByRole("button", { name: "Animation" }));
+    expect(screen.queryByRole("button", { name: "All characters" })).toBeNull();
+    const picks = await screen.findByRole("region", {
+      name: "Pick a character",
+    });
+    await user.click(within(picks).getByRole("button", { name: "Ranger" }));
+    await user.click(screen.getByRole("button", { name: /^Run/u }));
+    await user.click(
+      await screen.findByRole("button", { name: "All characters" })
+    );
+    const again = screen.getByRole("region", { name: "Pick a character" });
+    expect(again.contains(document.activeElement)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "All characters" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /^Run/u }).getAttribute("aria-pressed")
+    ).toBe("true");
+  });
 });

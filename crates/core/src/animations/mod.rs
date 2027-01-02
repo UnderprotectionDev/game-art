@@ -329,6 +329,9 @@ fn no_problems(problems: &[bool; 4]) -> bool {
 pub(crate) enum ClipRendering {
     BaselineOnly,
     FixedRoot,
+    /// A fixed root, and every pixel of a pose is either solid or empty like
+    /// the still pictures. The generated edge would otherwise show as a halo.
+    SolidPixels,
 }
 
 #[derive(Debug, Serialize)]
@@ -469,6 +472,7 @@ pub(crate) fn extract_clip(
                 let target = alignment.unwrap_or(placement);
                 let pixels =
                     align_pose(pixels, placement, target).ok_or(JobError::ClipSheetInvalid)?;
+                let pixels = solidify(pixels, rendering);
                 prepare_pose(pixels, target.ground_row, palette, cancellation)
             })
             .transpose()
@@ -494,18 +498,58 @@ pub(crate) fn extract_clip(
     ))
 }
 
-/// The pose of a clip that a new picture replaces, and its side in pixels.
+/// The pose of a clip that a new picture replaces, its side in pixels and the
+/// height of the clip's tallest pose.
 #[derive(Clone, Copy)]
 pub(crate) struct ReplacedCell {
     pub pose: usize,
     pub size: u32,
+    pub tallest: u32,
+}
+
+/// The height of the tallest pose of a clip.
+pub(crate) fn tallest_pose(poses: &[Option<ClipPose>]) -> Result<u32, JobError> {
+    poses.iter().flatten().try_fold(0, |tallest, pose| {
+        Ok(tallest.max(height(&decode(&pose.png)?)?.unwrap_or(0)))
+    })
+}
+
+fn height(image: &RgbaImage) -> Result<Option<u32>, JobError> {
+    Ok(bounds(image)?.map(|(top, ground)| ground - top + 1))
+}
+
+/// A single pose is drawn to fill its own canvas, larger than a pose that shares
+/// a sheet. Bring it down to the clip's scale, or alignment pushes it outside.
+fn fit_height(image: &RgbaImage, size: u32, tallest: u32) -> Result<RgbaImage, JobError> {
+    let filter = imageops::FilterType::Nearest;
+    let pixels = imageops::resize(image, size, size, filter);
+    let drawn = height(&pixels)
+        .map_err(|_| JobError::ClipFrameInvalid)?
+        .ok_or(JobError::ClipFrameInvalid)?;
+    if tallest == 0 || drawn <= tallest {
+        return Ok(pixels);
+    }
+    let side = (size * tallest / drawn).max(1);
+    let inset = i64::from((size - side) / 2);
+    let mut fitted = RgbaImage::new(size, size);
+    imageops::replace(
+        &mut fitted,
+        &imageops::resize(image, side, side, filter),
+        inset,
+        inset,
+    );
+    Ok(fitted)
 }
 
 pub(crate) fn replacement_preview(
     source: &[u8],
     reference: &ResolvedReference,
     palette: Option<&Palette>,
-    ReplacedCell { pose, size }: ReplacedCell,
+    ReplacedCell {
+        pose,
+        size,
+        tallest,
+    }: ReplacedCell,
     alignment: Option<Placement>,
     rendering: ClipRendering,
     cancellation: &CancellationToken,
@@ -514,10 +558,11 @@ pub(crate) fn replacement_preview(
     if image.width() != image.height() || !bounds(&image).is_ok_and(|bounds| bounds.is_some()) {
         return Err(JobError::ClipFrameInvalid);
     }
-    let pixels = imageops::resize(&image, size, size, imageops::FilterType::Nearest);
+    let pixels = fit_height(&image, size, tallest)?;
     let placement = check_pose(&pixels, rendering).ok_or(JobError::ClipFrameInvalid)?;
     let target = alignment.unwrap_or(placement);
     let pixels = align_pose(pixels, placement, target).ok_or(JobError::ClipFrameInvalid)?;
+    let pixels = solidify(pixels, rendering);
     let ground = target.ground_row;
     let reference_palette;
     let palette = match palette {
@@ -540,6 +585,19 @@ pub(crate) fn replacement_preview(
         generated: encode_pose(DynamicImage::ImageRgba8(pixels), ground)?,
         head_core,
     })
+}
+
+fn solidify(mut pixels: RgbaImage, rendering: ClipRendering) -> RgbaImage {
+    if rendering == ClipRendering::SolidPixels {
+        for pixel in pixels.pixels_mut() {
+            if pixel[3] >= FOREGROUND_ALPHA {
+                pixel[3] = u8::MAX;
+            } else {
+                *pixel = image::Rgba([0; 4]);
+            }
+        }
+    }
+    pixels
 }
 
 fn prepare_pose(

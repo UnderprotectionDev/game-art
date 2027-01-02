@@ -26,7 +26,7 @@ Each place on the right of Generate shows its clip when it arrives. **Review 4 c
 
 **Review … in Jobs** opens the [review of one direction](22-animation-generation.md#one-direction-of-a-characters-walk). **Open Knight** comes back to the page.
 
-**Match colors** opens the [color match](33-direction-colors.md) of a direction that has a clip. **Animations** in the rail or Escape comes back to the same direction.
+**Match colors** opens the [color match](33-direction-colors.md) of a direction that has a clip. **Back to walk**, **Animations** in the rail or Escape comes back to the same direction.
 
 ## Journey
 

@@ -551,7 +551,7 @@ function ExistingImport({
         </p>
       </div>
       <div className="import-actions">
-        <Button variant="quiet" onClick={onCancel} disabled={pending}>
+        <Button variant="secondary" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
         <Button variant="secondary" onClick={onImportAgain} disabled={pending}>

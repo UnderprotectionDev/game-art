@@ -72,7 +72,6 @@ impl ProjectJobs<'_> {
                                 | SlotStatus::Running
                                 | SlotStatus::CandidateAwaitingTurn
                                 | SlotStatus::Unknown
-                                | SlotStatus::CandidateTurnIncomplete
                         )
                     }))
         }) {
@@ -370,8 +369,9 @@ impl CandidatePreview {
         let Motion::Replacement(target) = artifact.motion else {
             return Err(JobError::InvalidRequest);
         };
-        if !artifact.completed
-            || target.clip_job_id != self.job_id
+        // A picture that arrived is reviewable whether or not its Turn finished;
+        // reading it back verifies the saved bytes.
+        if target.clip_job_id != self.job_id
             || target.clip_result_id != self.result_id
             || target.pose >= source.clip.poses.len()
             || artifact.size != source.artifact.size
@@ -403,6 +403,7 @@ impl CandidatePreview {
             animations::ReplacedCell {
                 pose: target.pose,
                 size: source.artifact.size,
+                tallest: animations::tallest_pose(&source.clip.poses)?,
             },
             source.alignment,
             source.rendering,

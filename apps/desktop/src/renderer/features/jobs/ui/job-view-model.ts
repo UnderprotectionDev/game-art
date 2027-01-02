@@ -534,8 +534,8 @@ export function turnFact(slot: Slot): Fact {
           }
         : {
             label: "Generation",
-            value: attempt.terminal === "timeout" ? "Timed out" : "Cut off",
-            tone: "warning",
+            value: `${attempt.terminal === "timeout" ? "Timed out" : "Cut off"} · image saved`,
+            tone: "info",
             mark: "!",
           };
     }

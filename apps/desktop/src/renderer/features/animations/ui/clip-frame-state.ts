@@ -37,12 +37,7 @@ export interface PoseState {
 }
 
 const drawingStatuses = new Set(["running", "candidateAwaitingTurn"]);
-const failedStatuses = new Set([
-  "failed",
-  "preparationFailed",
-  "unknown",
-  "candidateTurnIncomplete",
-]);
+const failedStatuses = new Set(["failed", "preparationFailed", "unknown"]);
 
 export function redrawFailed(job: GenerationJob | undefined) {
   return job !== undefined && failedStatuses.has(job.slots[0]?.status ?? "");
@@ -50,8 +45,16 @@ export function redrawFailed(job: GenerationJob | undefined) {
 
 /** The core takes no other redraw while this one may still have run. */
 export function redrawUnresolved(job: GenerationJob) {
-  const status = job.slots[0]?.status;
-  return status === "unknown" || status === "candidateTurnIncomplete";
+  return job.slots[0]?.status === "unknown";
+}
+
+/** A redraw whose picture arrived is reviewable even if its turn never ended. */
+export function redrawCandidate(job: GenerationJob | undefined) {
+  const slot = job?.slots[0];
+  return slot?.status === "succeeded" ||
+    slot?.status === "candidateTurnIncomplete"
+    ? slotCandidate(slot)
+    : undefined;
 }
 
 function poseState(
@@ -60,8 +63,7 @@ function poseState(
   pose: number
 ): PoseState {
   const slot = job?.slots[0];
-  const candidate =
-    slot?.status === "succeeded" ? slotCandidate(slot) : undefined;
+  const candidate = redrawCandidate(job);
   if (
     candidate !== undefined &&
     candidate.resultId !== clip.appliedResults[pose]?.resultId &&

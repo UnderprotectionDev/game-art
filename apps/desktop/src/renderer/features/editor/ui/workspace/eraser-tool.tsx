@@ -1006,7 +1006,7 @@ function renderEraserActions({
 }) {
   return strokes === 0 ? undefined : (
     <>
-      <ActionButton variant="quiet" disabled={disabled} onClick={onDiscard}>
+      <ActionButton variant="secondary" disabled={disabled} onClick={onDiscard}>
         Discard draft
       </ActionButton>
       <ActionButton

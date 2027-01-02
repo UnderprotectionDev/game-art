@@ -23,7 +23,7 @@ pub(crate) fn read_clip_review(
     result_id: Uuid,
 ) -> io::Result<(Option<ClipReviewState>, ClipRendering)> {
     let Some(directory) = library_notes::directory(folder, DIRECTORY, false)? else {
-        return Ok((None, ClipRendering::FixedRoot));
+        return Ok((None, ClipRendering::SolidPixels));
     };
     match library_notes::read_note::<Record>(
         &directory.join(format!("{result_id}.json")),
@@ -34,12 +34,13 @@ pub(crate) fn read_clip_review(
             let rendering = match record.schema_version {
                 1 => ClipRendering::BaselineOnly,
                 2 => ClipRendering::FixedRoot,
+                3 => ClipRendering::SolidPixels,
                 _ => return Err(io::ErrorKind::InvalidData.into()),
             };
             Ok((Some(record.state), rendering))
         }
         Some(_) => Err(io::ErrorKind::InvalidData.into()),
-        None => Ok((None, ClipRendering::FixedRoot)),
+        None => Ok((None, ClipRendering::SolidPixels)),
     }
 }
 
@@ -60,6 +61,7 @@ pub(crate) fn save_clip_review(
             schema_version: match rendering {
                 ClipRendering::BaselineOnly => 1,
                 ClipRendering::FixedRoot => 2,
+                ClipRendering::SolidPixels => 3,
             },
             result_id,
             state,

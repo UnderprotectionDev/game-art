@@ -354,7 +354,7 @@ export function PendingClipReview({
             projectId={ctx.projectId}
             job={job}
             label="Cancel"
-            variant="quiet"
+            variant="secondary"
           />
         </div>
       </aside>

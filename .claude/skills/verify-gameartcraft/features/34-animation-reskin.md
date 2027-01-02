@@ -1,6 +1,6 @@
 # 34 Animation reskin
 
-Open Goblin’s **Character Card** and choose **Reskin animation**. **Which clip should Goblin move like?** shows the approved clips of other characters as tiles that play while pointed at. Effects are not offered. Press **Knight walk**, pick **Motion frame 3**, and change **Motion description** if needed. A known motion such as Walk fills the description in; text you wrote yourself stays. **Generate Goblin walk** sends the target Character Revision, the selected frame of the approved source Clip Revision, and the description.
+Open Goblin’s **Character Card** and choose **Reskin animation**. **Which clip should Goblin move like?** shows the approved clips of other characters as tiles that play while pointed at. Effects are not offered. Until a character is chosen the tiles are off, and choosing another character empties the picked clip, so the new clip is always named after its character. Press **Knight walk**, pick **Motion frame 3**, and change **Motion description** if needed. A known motion such as Walk fills the description in; text you wrote yourself stays. **Generate Goblin walk** sends the target Character Revision, the selected frame of the approved source Clip Revision, and the description.
 
 Choose **Alevli** under **Style Profile** to include its rules and palette. **What's sent** shows that selection alongside the two image roles.
 

@@ -239,6 +239,11 @@ describe("character animations by direction", () => {
 
     await user.click(button("Match colors"));
     await screen.findByRole("region", { name: "Match colors" });
+    await user.click(button("Back to walk"));
+    screen.getByRole("heading", { name: "East walk" });
+
+    await user.click(button("Match colors"));
+    await screen.findByRole("region", { name: "Match colors" });
     await user.click(button(/^Animations/u));
     screen.getByRole("heading", { name: "East walk" });
 

@@ -57,7 +57,10 @@ import { ReferenceSetField } from "../../../references/ui/components/reference-s
 import { useReferenceComposer } from "../../../references/ui/use-reference-composer";
 import type { ReferenceComposer } from "../../../references/ui/use-reference-composer";
 import type { ReferenceCatalog } from "../../../references/ui/use-reference-pictures";
-import { CharacterPicks } from "../components/character-picks";
+import {
+  CharacterPicks,
+  hasOtherCharacters,
+} from "../components/character-picks";
 import {
   GenerationCapabilities,
   sessionMessages,
@@ -363,7 +366,7 @@ function intentCopy(
     return "AI can change the entire image. Review the Candidate before approving it as a new Revision of the same Asset.";
   }
   if (mode === "reference") {
-    return "Generate an independent Variant for separate approval. The reference stays unchanged.";
+    return "Makes a variant of what the reference shows: a character stays the same character. For a new one in the same look, use a Reference Set with a Style image. The reference stays unchanged.";
   }
   return "Makes a new Asset candidate. Your approved Assets stay as they are.";
 }
@@ -405,6 +408,10 @@ function ComposerReferencePicker({
           onSelect={(id) => {
             if (id !== undefined && draft.mode === "text") {
               form.setFieldValue("mode", "reference");
+            }
+            // A picked reskin clip is named after its character.
+            if (draft.reskin?.frame && id !== field.state.value) {
+              form.setFieldValue("reskin", {});
             }
             field.handleChange(id);
           }}
@@ -983,7 +990,7 @@ function ComposerOutput({
             {retryEditSettings && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => {
                   void retryEditSettings();
                 }}
@@ -1507,6 +1514,7 @@ function MotionCharacter({
   openViews,
   openCharacter,
   newAnimation,
+  pickAgain,
   disabled,
   verifying,
 }: {
@@ -1522,6 +1530,8 @@ function MotionCharacter({
   generationRecords: ComposerProps["generationRecords"];
   setAside: ComposerProps["setAside"];
   newAnimation: () => void;
+  /** Lets go of the character, so the list of them comes back. */
+  pickAgain: () => void;
   disabled: boolean;
   verifying: boolean;
 }) {
@@ -1532,6 +1542,11 @@ function MotionCharacter({
   return (
     <AnimationRail
       reference={reference}
+      onBack={
+        reference && hasOtherCharacters(generationRecords, reference.revisionId)
+          ? pickAgain
+          : undefined
+      }
       character={{
         ...characterPages(generationRecords, reference?.revisionId, {
           openViews,
@@ -2066,7 +2081,9 @@ function ReskinComposer({
         frames={draft.motionFrames ?? 8}
         disabled={start.isPending}
         onSource={(assetId) => {
-          selectReskinSource(form, source, reference?.name ?? "New", assetId);
+          if (reference) {
+            selectReskinSource(form, source, reference.name, assetId);
+          }
         }}
         onFrame={(frame) => {
           if (reskin.frame && frame !== reskin.frame.frame) {
@@ -2357,6 +2374,15 @@ function StandardComposer({
       },
       accepted
     );
+  const pickAgain = () => {
+    flushSync(() => {
+      form.setFieldValue("referenceRevisionId", undefined);
+    });
+    // The pressed button is gone, so the keyboard goes on to the characters.
+    panel.current
+      ?.querySelector<HTMLButtonElement>(".composer-character-pick")
+      ?.focus();
+  };
   return (
     <div
       className="generation-composer"
@@ -2397,6 +2423,7 @@ function StandardComposer({
             form.setFieldValue("motionFrames", undefined);
             form.setFieldValue("motionPlays", undefined);
           }}
+          pickAgain={pickAgain}
         />
         <div className="composer-scroll">
           <ComposerIntent
@@ -2438,9 +2465,7 @@ function StandardComposer({
             onPick={(revisionId) => {
               form.setFieldValue("referenceRevisionId", revisionId);
             }}
-            onChange={() => {
-              form.setFieldValue("referenceRevisionId", undefined);
-            }}
+            onChange={pickAgain}
           />
           {isMotion ? (
             <MotionFields

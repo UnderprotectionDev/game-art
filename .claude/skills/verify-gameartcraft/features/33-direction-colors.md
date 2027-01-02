@@ -4,7 +4,7 @@ When the walk of one direction came out with the wrong colors, the app changes t
 
 ## Open and match
 
-Open the character card, go to **Animations** and pick a direction. **Match colors** on the right opens the page. **Animations** in the rail or Escape leaves it.
+Open the character card, go to **Animations** and pick a direction. **Match colors** on the right opens the page. **Back to walk** (named after the action), **Animations** in the rail or Escape leaves it.
 
 - The left clip is the walk as it is, the right clip shows the proposed colors. One player moves both.
 - Each group on the right shows its colors before and after. The name field is free, for example "Cloak".

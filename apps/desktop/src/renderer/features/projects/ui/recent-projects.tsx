@@ -30,6 +30,9 @@ export function useRecentProjects(
     networkMode: "always",
     retry: false,
     staleTime: 0,
+    // A folder can come back: a disk is plugged in, or one look at it failed.
+    refetchInterval: ({ state }) =>
+      state.data?.some(({ available }) => !available) === true ? 2000 : false,
   });
   const forget = useMutation({
     networkMode: "always",

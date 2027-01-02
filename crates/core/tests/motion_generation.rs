@@ -60,6 +60,20 @@ fn wait_for_status(
     }
 }
 
+/// The picture arrives, then the Turn is closed before it finishes.
+struct CutOff(Arc<Provider>);
+
+impl GenerationProvider for CutOff {
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        self.0.generate(request, observe);
+        TerminalOutcome::Interrupted
+    }
+}
+
 fn approved_knight_project(folder: &std::path::Path) {
     let knight = folder.join("assets/knight");
     fs::create_dir_all(&knight).unwrap();
@@ -695,7 +709,20 @@ fn a_clip_and_its_redrawn_pose_have_the_requested_size() {
         image::RgbaImage::from_fn(side * 2, side * 2, |x, y| {
             let (column, row) = (x % side / unit, y % side / unit);
             let body = (5..10).contains(&column) && (3..12).contains(&row);
-            image::Rgba([0, 0, 0, if body { 255 } else { 0 }])
+            // Generated art is not quite opaque and trails a faint edge.
+            let halo = column == 4 && (3..12).contains(&row);
+            image::Rgba([
+                0,
+                0,
+                0,
+                if body {
+                    253
+                } else if halo {
+                    60
+                } else {
+                    0
+                },
+            ])
         })
         .save(provider.root.join("image.png"))
         .unwrap();
@@ -720,6 +747,11 @@ fn a_clip_and_its_redrawn_pose_have_the_requested_size() {
             let png = image::load_from_memory(&pose.png).unwrap();
             assert_eq!((png.width(), png.height()), (side, side));
             assert_eq!(pose.ground_row, unit * 12 - 1);
+            assert!(
+                png.into_rgba8()
+                    .pixels()
+                    .all(|pixel| matches!(pixel[3], 0 | 255))
+            );
         }
 
         request.motion = Some(Motion::Replacement(ReplacementTarget {
@@ -737,7 +769,59 @@ fn a_clip_and_its_redrawn_pose_have_the_requested_size() {
             jobs.start(&projects, other, provider.clone()).unwrap_err(),
             JobError::InvalidRequest
         );
-        jobs.start(&projects, request, provider).unwrap();
+        // A single pose fills more of its canvas than a pose on a sheet.
+        image::RgbaImage::from_fn(side * 2, side * 2, |x, y| {
+            let (column, row) = (x / (unit * 2), y / (unit * 2));
+            let body = (5..10).contains(&column) && (1..15).contains(&row);
+            image::Rgba([0, 0, 0, if body { 255 } else { 0 }])
+        })
+        .save(provider.root.join("image.png"))
+        .unwrap();
+        let mut again = request.clone();
+        let redraw = jobs
+            .start(&projects, request, Arc::new(CutOff(provider.clone())))
+            .unwrap();
+        let drawn = wait_for_status(
+            &jobs,
+            &projects,
+            redraw.id,
+            SlotStatus::CandidateTurnIncomplete,
+        )
+        .slots[0]
+            .attempts[0]
+            .candidate
+            .as_ref()
+            .unwrap()
+            .result_id;
+        let proposed = jobs
+            .prepare_preview(
+                &projects,
+                &project.id.to_string(),
+                &job.id.to_string(),
+                &result.to_string(),
+            )
+            .unwrap()
+            .clip_with_replacement(Some(ReplacementResult {
+                job_id: redraw.id,
+                result_id: drawn,
+            }))
+            .unwrap()
+            .replacement
+            .unwrap()
+            .generated;
+        let rows: Vec<u32> = image::load_from_memory(&proposed.png)
+            .unwrap()
+            .into_rgba8()
+            .enumerate_pixels()
+            .filter_map(|(_, y, pixel)| (pixel[3] > 0).then_some(y))
+            .collect();
+        let height = rows.iter().max().unwrap() - rows.iter().min().unwrap() + 1;
+        assert!(height <= unit * 9, "{height} of {side}");
+        assert_eq!(proposed.ground_row, unit * 12 - 1);
+        // The cut-off redraw has its answer, so the pose can be asked for again.
+        again.request_id = Uuid::new_v4();
+        let next = jobs.start(&projects, again, provider).unwrap();
+        wait_for_candidate(&jobs, &projects, next.id);
     }
 }
 

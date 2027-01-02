@@ -298,6 +298,35 @@ describe("Create project", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("offers a recent project again once its folder is back", async () => {
+    const recent = {
+      name: "Moved",
+      folder: "/projects/moved",
+      openedAt: "2026-12-25T00:00:00.000Z",
+    };
+    const list = vi
+      .fn<() => Promise<(typeof recent & { available: boolean })[]>>()
+      .mockResolvedValue([{ ...recent, available: true }])
+      .mockResolvedValueOnce([{ ...recent, available: false }]);
+    setup({
+      recents: {
+        list,
+        forget: async () => await Promise.resolve([]),
+        select: async (folder) => await Promise.resolve(folder),
+      },
+    });
+    const entry = await screen.findByRole<HTMLButtonElement>("button", {
+      name: /^Moved/u,
+    });
+    expect(entry.disabled).toBeTruthy();
+    await waitFor(
+      () => {
+        expect(entry.disabled).toBeFalsy();
+      },
+      { timeout: 4000 }
+    );
+  });
+
   it("keeps the typed form when Create project is asked for again", async () => {
     setup();
     const user = userEvent.setup();

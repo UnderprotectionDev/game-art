@@ -25,8 +25,29 @@ use std::{
 };
 use uuid::Uuid;
 
+use gameartcraft_core::animations::ReplacementResult;
 mod support;
 use support::*;
+
+/// A clip reviewed before poses became solid keeps its soft pixels.
+fn keep_soft_edges(studio: &Studio, result: ReplacementResult) {
+    let reviews = studio.folder().join("clip-reviews");
+    fs::create_dir_all(&reviews).unwrap();
+    let review = serde_json::json!({
+        "schemaVersion": 2,
+        "resultId": result.result_id,
+        "state": {
+            "keyframes": [true, false, true, false],
+            "replacements": [null, null, null, null],
+            "rejected": [null, null, null, null],
+        },
+    });
+    fs::write(
+        reviews.join(format!("{}.json", result.result_id)),
+        serde_json::to_vec(&review).unwrap(),
+    )
+    .unwrap();
+}
 
 #[test]
 fn contract_examples_round_trip() {
@@ -486,7 +507,7 @@ fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixel
         .into_rgba8();
     let [r, g, b, _] = knight_colour().0;
     source.put_pixel(26, 64 + 29, Rgba([r, g, b, 72]));
-    let clip = candidate(studio.generate(
+    let result = studio.generate(
         Motion::Clip(ClipOptions {
             preset: ClipPreset::Walk,
             name: "Walk".into(),
@@ -497,7 +518,9 @@ fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixel
             reskin: None,
         }),
         &png(&source),
-    ));
+    );
+    keep_soft_edges(&studio, result);
+    let clip = candidate(result);
     for action in [
         ClipAction::SetPivot {
             frame: 1,
@@ -642,7 +665,7 @@ fn a_faint_edge_does_not_hide_the_touched_side_of_the_clip_canvas() {
     let [r, g, b, _] = knight_colour().0;
     // One soft pixel right of the second body, which ends at column 38.
     source.put_pixel(64 + 38, 40, Rgba([r, g, b, 40]));
-    let clip = candidate(studio.generate(
+    let result = studio.generate(
         Motion::Clip(ClipOptions {
             preset: ClipPreset::Walk,
             name: "Walk".into(),
@@ -653,7 +676,9 @@ fn a_faint_edge_does_not_hide_the_touched_side_of_the_clip_canvas() {
             reskin: None,
         }),
         &png(&source),
-    ));
+    );
+    keep_soft_edges(&studio, result);
+    let clip = candidate(result);
     let pivot = Point { x: 5, y: 54 };
     let track = studio
         .edit(clip, ClipAction::SetPivot { frame: 2, pivot })

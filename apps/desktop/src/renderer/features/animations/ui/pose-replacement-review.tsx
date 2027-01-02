@@ -27,13 +27,17 @@ import { jobErrorMessage, jobRejected } from "../../jobs/ui/job-queries";
 import {
   latestAttempt,
   shortJobId,
-  slotCandidate,
   slotErrorLabel,
 } from "../../jobs/ui/job-view-model";
 import { useRetrySlot } from "../../jobs/ui/retry-slot";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
 import { clockTime, jobStartedAt, useElapsed } from "./clip-clock";
-import { poseLabel, redrawFailed, redrawUnresolved } from "./clip-frame-state";
+import {
+  poseLabel,
+  redrawCandidate,
+  redrawFailed,
+  redrawUnresolved,
+} from "./clip-frame-state";
 import type { ClipIdentity, PoseState } from "./clip-frame-state";
 import type { ClipStageComparison, InspectorControls } from "./clip-player";
 import {
@@ -500,7 +504,7 @@ function RedrawProgress({
           projectId={ctx.projectId}
           job={job}
           label="Cancel redraw"
-          variant="quiet"
+          variant="secondary"
         />
       </InspectorFooter>
     </>
@@ -593,14 +597,19 @@ function RedrawFailure({
           </Button>
         )}
         {!unresolved && (
-          <Button type="button" variant="quiet" size="compact" onClick={edit}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="compact"
+            onClick={edit}
+          >
             Edit description
           </Button>
         )}
         {clip.problems[pose] && (
           <Button
             type="button"
-            variant="quiet"
+            variant="secondary"
             size="compact"
             disabled={editPending}
             onClick={() => {
@@ -878,6 +887,11 @@ function PendingReplacement({
               "Could not preview the replacement."
             )}
           </p>
+          {edit && (
+            <Button type="button" variant="secondary" onClick={edit}>
+              Edit and retry
+            </Button>
+          )}
           {!readOnly && (
             <Button
               type="button"
@@ -945,9 +959,7 @@ function KeyframeToggle({
 
 /** The finished pose a redraw offers. */
 export function resultOf(job: GenerationJob): ReplacementResult | undefined {
-  const [slot] = job.slots;
-  const candidate =
-    slot?.status === "succeeded" ? slotCandidate(slot) : undefined;
+  const candidate = redrawCandidate(job);
   return candidate && { jobId: job.id, resultId: candidate.resultId };
 }
 

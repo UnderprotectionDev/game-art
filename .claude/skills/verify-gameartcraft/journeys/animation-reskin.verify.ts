@@ -83,6 +83,20 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
       exact: true,
     });
 
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await activate(button(page, "Animation"));
+    const picks = page.getByRole("region", { name: "Pick a character" });
+    const back = button(page, "All characters");
+    // The walk made before keeps Knight in the form.
+    await expect(back).toBeVisible();
+    await s.capture("animation-of-one-character");
+    await activate(back);
+    await expect(picks.getByRole("button").first()).toBeFocused();
+    await expect(back).toBeHidden();
+    await s.capture("all-characters");
+    await activate(picks.getByRole("button", { name: "Goblin" }));
+    await expect(back).toBeVisible();
+
     await setupAlevli(page);
     await compose(s);
     await profile.selectOption({ label: "Alevli" });

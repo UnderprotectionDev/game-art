@@ -107,10 +107,13 @@ test("return to a project from the start screen, menu keys and the project switc
     await page.keyboard.press("ControlOrMeta+Shift+w");
     await expect(recent).toBeVisible();
     const manifest = resolve(folder, "gameartcraft.json");
+    const entry = recent
+      .getByRole("button", { name: /^Küçük Adalar/u })
+      .first();
+    // Take the manifest away only after the list has read the folder.
+    await expect(entry).toBeEnabled();
     renameSync(manifest, `${manifest}.away`);
-    await activate(
-      recent.getByRole("button", { name: /^Küçük Adalar/u }).first()
-    );
+    await activate(entry);
     await expect(page.getByRole("alert")).toBeVisible();
     await s.capture("recent-project-unavailable");
     renameSync(`${manifest}.away`, manifest);

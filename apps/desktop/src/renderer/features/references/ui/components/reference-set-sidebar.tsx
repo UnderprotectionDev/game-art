@@ -128,7 +128,7 @@ function SetNameForm({
         <Button
           type="button"
           size="sm"
-          variant="quiet"
+          variant="secondary"
           disabled={saving}
           onClick={onCancel}
         >

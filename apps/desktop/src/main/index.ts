@@ -133,6 +133,11 @@ const start = async () => {
     }
   };
   const worker = createCoreWorker();
+  // Kept by the worker facade and sent as soon as the process is up.
+  const codexExecutable = desktopState.codexExecutable();
+  if (codexExecutable !== undefined) {
+    void worker.selectCodexExecutable(codexExecutable);
+  }
   const reconnect = installConnection(
     window,
     url,
@@ -142,7 +147,13 @@ const start = async () => {
     () => {
       worker.connected();
     },
-    async (executable) => await worker.selectCodexExecutable(executable),
+    async (executable) => {
+      const accepted = await worker.selectCodexExecutable(executable);
+      if (accepted) {
+        desktopState.rememberCodexExecutable(executable);
+      }
+      return accepted;
+    },
     async (folder) => await worker.selectProjectFolder(folder),
     async (file) => await worker.selectImportPng(file),
     async (file) => await worker.selectExportPng(file),

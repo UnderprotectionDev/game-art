@@ -344,7 +344,7 @@ export function CleanPage({ edge }: { edge: Edge }) {
                 Back to {suggested}
               </Button>
               <Button
-                variant="ghost"
+                variant="secondary"
                 className="vfx-anyway"
                 disabled={applying.disabled || saving.pending}
                 onClick={applying.handleApply}

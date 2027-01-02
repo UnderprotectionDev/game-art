@@ -541,7 +541,7 @@ function ScaleActions({ scale }: { scale: Scale }) {
     return (
       <>
         <Button
-          variant="ghost"
+          variant="secondary"
           disabled={scale.locked}
           onClick={scale.reversal.handleCancel}
         >

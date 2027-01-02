@@ -36,6 +36,7 @@ import type { Candidate, Slot } from "../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../jobs/ui/retry-slot";
 import { usePreparedTarget } from "../../jobs/ui/workspace/prepared-preview";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
+import { pictureFillFault } from "./kit-fill";
 import {
   KitImage,
   KitInspectorSection,
@@ -548,6 +549,36 @@ function SiblingStage({
   );
 }
 
+/** A frame keeps its opening and other graphics have no set shape. */
+const solidPieces = new Set<string>([
+  "panel",
+  "ready",
+  "waiting",
+  "unavailable",
+]);
+
+const fillNotes = {
+  hollow:
+    "The middle of this picture is see-through. This piece needs a filled face.",
+  background:
+    "The corners are not transparent. A background may still be there.",
+};
+
+/** Says what the eye can miss on a checkerboard before the piece is kept. */
+function FillWarning({ resultId, src }: { resultId: string; src?: string }) {
+  const fault = useQuery({
+    queryKey: ["kit-fill", resultId, src?.length],
+    queryFn:
+      src === undefined || src === ""
+        ? skipToken
+        : async () => await pictureFillFault(src),
+    networkMode: "always",
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  }).data;
+  return fault ? <p role="alert">{fillNotes[fault]}</p> : null;
+}
+
 const reviewCopy = {
   panel: {
     title: "Look for letters",
@@ -770,6 +801,9 @@ function ReviewInspector({
     <>
       <KitInspectorSection title={copy.title} detail={identifier}>
         <p>{copy.detail}</p>
+        {job.request.uiKit && solidPieces.has(job.request.uiKit.piece) && (
+          <FillWarning resultId={candidate.resultId} src={src} />
+        )}
         {!unreadable && pendingTurnNote(ctx, job, slot)}
         {unreadable && (
           <p role="alert">The candidate image could not be opened.</p>

@@ -1,6 +1,7 @@
 import { motionClipOptions, motionReplacement } from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { ChevronLeftIcon } from "lucide-react";
 import type { MouseEventHandler } from "react";
 
 import { canHaveViews } from "../../characters/ui/views/views-entry";
@@ -187,6 +188,7 @@ export function AnimationRail({
   newAnimation,
   disabled,
   character,
+  onBack,
 }: {
   reference?: { name: string; detail?: string; data?: string };
   entries: readonly AnimationRailEntry[];
@@ -196,12 +198,27 @@ export function AnimationRail({
   disabled?: boolean;
   /** Clip review shows the character's sections and export around the list. */
   character?: CharacterPages;
+  /** Goes back to the choice between the characters. */
+  onBack?: () => void;
 }) {
   return (
     <aside
       className="composer-motion-character"
       aria-label="Animation character"
     >
+      {onBack && (
+        <Button
+          type="button"
+          className="character-back"
+          variant="ghost"
+          size={null}
+          disabled={disabled}
+          onClick={onBack}
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+          <span>All characters</span>
+        </Button>
+      )}
       <div className="composer-motion-identity">
         {reference?.data !== undefined && <img alt="" src={reference.data} />}
         <div>

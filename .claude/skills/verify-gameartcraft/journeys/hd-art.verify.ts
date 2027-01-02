@@ -171,6 +171,8 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
       approval.getByRole("button", { name: "Close", exact: true }).last()
     );
     await expect(approval).toBeHidden();
+    // The closing dialog keeps the keyboard until it leaves the page.
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("navigation", { name: "Generation jobs" }),

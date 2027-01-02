@@ -479,7 +479,12 @@ export function ApprovePanel({
             state={state}
             failed={notice !== null}
           />
-          <Button type="button" variant="ghost" disabled={busy} onClick={close}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={close}
+          >
             {notice ? "Close" : "Cancel"}
           </Button>
         </footer>

@@ -10,7 +10,7 @@ A source pose is named by the playback frames it fills, for example **F3–F4**.
 
 The journey compares decoded RGBA before and after applying pose 2. It holds a newer replacement and opens the earlier Job via **Review clip candidate**. The earlier Job displays its own candidate with no approval controls. After moving the device journal aside, **Jobs → Saved clips → Review saved clip Walk** reopens the Project's saved review with the same keyframes, applied pixels and playback order. The archived PNGs and review JSON are the Windows evidence.
 
-Before a character is picked the list on the left reads **No character yet** and the button waits for **Pick a character**. Once one is picked, **Character** names it above the motions and **Change** brings the pictures back.
+Before a character is picked the list on the left reads **No character yet** and the button waits for **Pick a character**. Once one is picked, **Character** names it above the motions and **‹ All characters** at the top of the left list, or **Change**, brings the pictures back. The motion and its description stay. With one character there is nothing to choose, so neither is shown.
 
 ## One direction of a character's walk
 

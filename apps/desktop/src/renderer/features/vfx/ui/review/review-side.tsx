@@ -309,7 +309,7 @@ function SetAside({
   return (
     changeSetAside && (
       <Button
-        variant="ghost"
+        variant="secondary"
         onClick={() => {
           changeSetAside([resultId], !aside);
           onDecide(!aside);

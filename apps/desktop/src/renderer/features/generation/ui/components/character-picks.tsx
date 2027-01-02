@@ -23,6 +23,16 @@ export function characterPictures(records: Project["generationRecords"]) {
     );
 }
 
+/** Whether another character than `picked` can be animated. */
+export function hasOtherCharacters(
+  records: Project["generationRecords"],
+  picked: string | undefined
+) {
+  return characterPictures(records).some(
+    ({ approvedRevision }) => approvedRevision.revisionId !== picked
+  );
+}
+
 function CharacterPick({
   jobs,
   projectId,
@@ -77,10 +87,7 @@ export function CharacterPicks({
   records: Project["generationRecords"];
 }) {
   const pictures = characterPictures(records);
-  const others = pictures.some(
-    ({ approvedRevision }) => approvedRevision.revisionId !== picked
-  );
-  if (!active || !others) {
+  if (!active || !hasOtherCharacters(records, picked)) {
     return null;
   }
   if (picked !== undefined) {
